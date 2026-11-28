@@ -23,7 +23,7 @@ const canvas = document.getElementById('editorCanvas');
 const ctx = canvas.getContext('2d');
 
 function workerBase() {
-  return (document.getElementById('workerUrl').value || '/worker-api').replace(/\/+$/, '');
+  return (document.getElementById('workerUrl').value || 'http://127.0.0.1:5050').replace(/\/+$/, '');
 }
 
 function fmtSec(sec) {
@@ -53,7 +53,7 @@ async function apiJson(path, opts = {}) {
     return;
   }
   try {
-    const res = await fetch('/worker-api/api/health');
+    const res = await fetch(`${workerBase()}/api/health`);
     const ct = res.headers.get('content-type') || '';
     if (res.ok && ct.includes('application/json')) {
       const data = await res.json();

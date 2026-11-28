@@ -19,9 +19,19 @@ for d in (CLIPS_DIR, OUTPUT_DIR, TEMP_DIR):
     os.makedirs(d, exist_ok=True)
 
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024 * 1024  # 2 GB max local import
+app.config["MAX_CONTENT_LENGTH"] = None  # Allow large local video files
 
 JOBS: dict[str, dict] = {}
+
+
+@app.before_request
+def handle_preflight():
+    if request.method == "OPTIONS":
+        resp = app.make_response(("", 204))
+        resp.headers["Access-Control-Allow-Origin"] = "*"
+        resp.headers["Access-Control-Allow-Headers"] = "Content-Type"
+        resp.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+        return resp
 
 
 @app.after_request
