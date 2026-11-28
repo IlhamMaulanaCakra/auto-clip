@@ -110,13 +110,35 @@ def parse_live_chat_spike(chat_json_path: str, bin_sec: int = 5) -> Optional[dic
     }
 
 
+def _yt_dlp_run(args: list[str], timeout: int = 180) -> subprocess.CompletedProcess:
+    """
+    Runs yt-dlp with automatic fallback across YouTube player clients when
+    YouTube enforces SABR streaming or returns 'The page needs to be reloaded'.
+    """
+    attempts = [
+        ["yt-dlp", "--no-playlist", *args],
+        ["yt-dlp", "--no-playlist", "--extractor-args", "youtube:player_client=android,tv_simply,web", *args],
+        ["yt-dlp", "--no-playlist", "--extractor-args", "youtube:player_client=tv,ios,mweb", *args],
+    ]
+    last_res = None
+    for cmd in attempts:
+        res = _run(cmd, timeout=timeout)
+        last_res = res
+        if res.returncode == 0:
+            return res
+        err_low = (res.stderr or "").lower()
+        if "sabr" not in err_low and "page needs to be reloaded" not in err_low and "sign in" not in err_low:
+            break
+    return last_res
+
+
 def find_youtube_chat_spike(url: str, work_dir: str, progress: Callable[[str, int], None]) -> dict:
     """
     Fetches YouTube metadata + live chat replay to find the highest chat-pace moment.
     Falls back to YouTube Most Replayed heatmap if the video has no live chat replay.
     """
     progress("Checking YouTube stream info & live chat replay...", 10)
-    meta_res = _run(["yt-dlp", "--no-playlist", "--dump-single-json", url], timeout=90)
+    meta_res = _yt_dlp_run(["--no-warnings", "--dump-single-json", url], timeout=90)
     if meta_res.returncode != 0:
         raise RuntimeError(f"Could not read YouTube URL: {meta_res.stderr[-300:]}")
 
@@ -139,9 +161,9 @@ def find_youtube_chat_spike(url: str, work_dir: str, progress: Callable[[str, in
     # Try downloading YouTube Live Chat Replay
     progress("Downloading YouTube live chat replay to detect chat spikes...", 20)
     chat_tmpl = os.path.join(work_dir, "chat")
-    _run(
+    _yt_dlp_run(
         [
-            "yt-dlp", "--no-playlist", "--skip-download",
+            "--skip-download",
             "--write-subs", "--sub-langs", "live_chat",
             "-o", chat_tmpl, url,
         ],
@@ -189,8 +211,8 @@ def download_clip_slice(url: str, start_sec: float, duration_sec: float, is_live
     out_mp4 = os.path.join(work_dir, "clip_src.mp4")
 
     if is_live:
-        cmd = [
-            "yt-dlp", "--no-playlist", "--ffmpeg-location", ffmpeg,
+        args = [
+            "--ffmpeg-location", ffmpeg,
             "-f", "best[height<=720]/best",
             "--downloader", "ffmpeg",
             "--downloader-args", f"ffmpeg_i:-t {int(duration_sec)}",
@@ -198,8 +220,8 @@ def download_clip_slice(url: str, start_sec: float, duration_sec: float, is_live
         ]
     else:
         end_sec = start_sec + duration_sec
-        cmd = [
-            "yt-dlp", "--no-playlist", "--ffmpeg-location", ffmpeg,
+        args = [
+            "--ffmpeg-location", ffmpeg,
             "-f", "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]/best[height<=720]/best",
             "--merge-output-format", "mp4",
             "--download-sections", f"*{start_sec:.1f}-{end_sec:.1f}",
@@ -207,7 +229,7 @@ def download_clip_slice(url: str, start_sec: float, duration_sec: float, is_live
             "-o", out_mp4, url,
         ]
 
-    res = _run(cmd, timeout=240)
+    res = _yt_dlp_run(args, timeout=240)
     if not os.path.exists(out_mp4):
         cands = [
             os.path.join(work_dir, f)
