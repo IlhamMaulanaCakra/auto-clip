@@ -1,0 +1,19 @@
+{
+  "name": "auto-clip-shorts",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "1-Click YouTube Shorts Auto-Clipper — Vercel-ready Browser Studio + Local Python yt-dlp/Whisper Worker",
+  "scripts": {
+    "dev": "vite --port 5173",
+    "dev:worker": "python app.py",
+    "dev:all": "concurrently -k -n UI,WORKER -c cyan,yellow \"npm run dev\" \"npm run dev:worker\"",
+    "build": "vite build",
+    "preview": "vite preview --port 4173",
+    "test": "node --test tests/smoke.test.mjs"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0",
+    "vite": "^6.2.0"
+  }
+}

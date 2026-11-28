@@ -1,23 +1,23 @@
-# ⚡ AutoClip Shorts — 1-Click Stream & Video Auto-Clipper
+# ⚡ AutoClip Shorts — 1-Click YouTube Shorts Auto-Clipper (Vercel Ready)
 
-Turn any **YouTube / Twitch / Kick / Stream VOD link** (or local video recording) into a vertical **9:16 YouTube Short** in one click.
+Turn any **gameplay clip, stream recording, or YouTube/Twitch VOD link** into a vertical **9:16 YouTube Short** with streamer facecam/reactive avatar, karaoke captions, SFX, and meme edits.
 
-## Features
-- **1-Click URL & Stream Ingestion (`yt-dlp` + `FFmpeg`):**
-  - Automatically checks YouTube **"Most Replayed" heatmaps** or scans audio hype spikes so even long 2-hour gaming streams download & clip only the best ~30s moment.
-  - Supports live stream buffer capture and local `.mp4`/`.mkv` uploads.
-- **Streamer Facecam OR Reactive PNGtuber Avatar:**
-  - **Auto Facecam Crop:** Uses OpenCV face detection to spot corner streamer cams (`TL`, `TR`, `BL`, `BR`) and builds a clean **Split-Screen 9:16 layout** (gameplay on top, zoomed streamer cam on bottom).
-  - **Reactive Avatar Mode:** Overlays a built-in gaming PNGtuber avatar (or your own uploaded custom `.png`/`.jpg` avatar) that bounces and glows dynamically in sync with voice volume.
-- **Word-by-Word Karaoke Subtitles (`faster-whisper`):**
-  - Runs 100% locally offline (no paid API required) and renders bold Shorts-style pop-in captions with active-word highlight pills.
-- **Auto Meme & SFX Edits:**
-  - **Silence Jump-Cuts:** Automatically trims dead air pauses (`>0.8s`) to keep pacing snappy.
-  - **Dynamic Zooms, SFX & Meme Overlays:** Automatically triggers Vine Boom, Whoosh, GTA-style **WASTED** (with grayscale/red tint) & **MISSION PASSED**, and reaction stamps (`BRO WHAT?!`, `NO WAY !!`, `LIVE REACTION`) from spoken keywords and audio peaks—with optional **Gemini API** support for AI-directed meme cues.
+## Local Quick Start (`npm`)
 
-## Quick Start
-Double-click `run.bat` or run:
-```powershell
-python app.py
+```bash
+npm install
+npm run dev        # Frontend + Browser Studio at http://localhost:5173
+npm run build      # Production build (dist/)
+npm test           # Run local smoke tests
 ```
-Then open **http://127.0.0.1:5050** in your browser.
+
+To also enable direct **YouTube / Twitch / Kick URL** auto-clipping locally (with `yt-dlp` + `faster-whisper` + `FFmpeg`):
+```bash
+npm run dev:all    # Runs Vite UI (5173) + Python Worker (5050) together
+```
+
+## Deploy to Vercel
+1. Import `https://github.com/IlhamMaulanaCakra/auto-clip` in [Vercel](https://vercel.com/new).
+2. Vercel auto-detects `vercel.json` (`npm run build` → `dist/`, plus `/api/health`).
+3. **Browser Studio Mode** works 100% client-side on Vercel out of the box (upload any video or use the built-in GTA Demo Clip, with reactive avatar/facecam, karaoke subtitles, Vine Boom / GTA WASTED / Mission Passed SFX & meme overlays, and downloadable 9:16 video export).
+4. Optional: Host `app.py` (Python `yt-dlp` + `faster-whisper` worker) on Railway/Render/VPS and paste its URL in the **Stream / YouTube Link** tab to clip live links from your Vercel site.

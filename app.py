@@ -18,6 +18,19 @@ ensure_all_assets(BASE_DIR)
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024 * 1024  # 1 GB max local upload
 
+
+@app.after_request
+def add_cors_headers(response):
+    response.headers["Access-Control-Allow-Origin"] = "*"
+    response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
+    response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+    return response
+
+
+@app.route("/api/health")
+def health():
+    return jsonify({"ok": True, "runtime": "python-worker", "yt_dlp": True, "whisper": True})
+
 JOBS: dict[str, dict] = {}
 
 

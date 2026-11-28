@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AutoClip Shorts — 1-Click YouTube Shorts Generator</title>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="logo-badge">⚡</div>
+        <div>
+          <h1>AutoClip Shorts</h1>
+          <div class="subtitle">1-Click Stream &amp; Video → 9:16 YouTube Short with Cam/Avatar, Karaoke Subs &amp; Meme Edits</div>
+        </div>
+      </div>
+      <div id="enginePill" class="pill-tag">🌐 Browser Studio Ready (Vercel)</div>
+    </header>
+
+    <div class="grid">
+      <!-- Left Controls -->
+      <form id="clipForm" class="panel">
+        <div class="mode-tabs">
+          <button type="button" class="tab-btn active" data-mode="browser">⚡ Browser Studio (Works on Vercel)</button>
+          <button type="button" class="tab-btn" data-mode="worker">🔗 Stream / YouTube Link (Python Worker)</button>
+        </div>
+
+        <!-- Browser Studio Inputs -->
+        <div id="browserInputs">
+          <div class="or-file">
+            <div style="flex:1">
+              <div style="font-weight:600;color:#e2e8f0;margin-bottom:4px;">Upload Gameplay / Stream Clip (.mp4, .webm, .mov)</div>
+              <input type="file" id="browserVideoFile" accept="video/*" />
+            </div>
+            <button type="button" id="demoBtn" class="btn-secondary">🎮 Use Demo GTA Clip</button>
+          </div>
+
+          <div class="field" style="margin-bottom:14px;">
+            <label>Auto-Captions Script (Keywords like "wasted", "clutch", "bro what", "no way" auto-trigger Memes &amp; SFX!)</label>
+            <textarea id="captionScript" rows="2">Yo chat watch this insane GTA drift... wait bro what?! Oh no we are WASTED! No way clutch mission passed!</textarea>
+          </div>
+        </div>
+
+        <!-- Python Worker URL Inputs -->
+        <div id="workerInputs" style="display:none;">
+          <div class="hero-input-row">
+            <input type="text" id="urlInput" name="url" placeholder="Paste YouTube, Twitch, Kick, or Stream VOD URL..." />
+          </div>
+          <div class="field" style="margin-bottom:12px;">
+            <label>Python Worker URL (Auto-uses local <code>npm run dev:all</code> or paste your Railway/Render/ngrok URL)</label>
+            <input type="text" id="workerUrlInput" placeholder="/worker-api (Local) or https://your-worker.up.railway.app" value="/worker-api" />
+          </div>
+        </div>
+
+        <div class="section-title">Layout &amp; Streamer Cam / Avatar</div>
+        <div class="controls-grid">
+          <div class="field">
+            <label>Streamer Face / Avatar Mode</label>
+            <select id="faceMode" name="face_mode">
+              <option value="avatar" selected>Reactive Streamer Avatar (PNGtuber Bounce)</option>
+              <option value="auto">Auto-Detect Facecam (Fallback to Avatar)</option>
+              <option value="cam_bl">Split-Screen Facecam — Bottom Left</option>
+              <option value="cam_br">Split-Screen Facecam — Bottom Right</option>
+              <option value="cam_tl">Split-Screen Facecam — Top Left</option>
+              <option value="cam_tr">Split-Screen Facecam — Top Right</option>
+              <option value="none">Gameplay Only (No Cam/Avatar)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Vertical Gameplay Framing</label>
+            <select id="gameplayFit" name="gameplay_fit">
+              <option value="crop" selected>Full-Screen Action Crop (9:16)</option>
+              <option value="blur">Wide View + Blurred Background</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="avatar-box">
+          <img id="avatarPreview" src="/assets/avatars/avatar_talk.png" alt="Avatar" />
+          <div style="flex:1">
+            <div style="font-size:0.85rem;font-weight:600;margin-bottom:3px;">Custom Reactive Avatar / PNG (Optional)</div>
+            <div style="font-size:0.77rem;color:var(--muted);margin-bottom:5px;">Bounces &amp; glows in sync with voice audio! Uses built-in gaming avatar by default.</div>
+            <input type="file" id="avatarFile" name="avatar_file" accept="image/*" style="font-size:0.78rem;color:var(--muted);" />
+          </div>
+        </div>
+
+        <div class="section-title">Timing &amp; Meme Edit Style</div>
+        <div class="controls-grid">
+          <div class="field">
+            <label>Short Length: <span id="durLabel">12</span> sec</label>
+            <input type="range" id="clipDuration" name="clip_duration" min="6" max="58" value="12" style="width:100%;margin-top:8px;accent-color:var(--accent);" />
+          </div>
+          <div class="field">
+            <label>Meme / SFX / Zoom Intensity</label>
+            <select id="editIntensity" name="edit_intensity">
+              <option value="chill">Chill (Subtle Zooms &amp; Clean Cuts)</option>
+              <option value="balanced" selected>Balanced (Vine Boom, GTA Wasted/Win &amp; Stamps)</option>
+              <option value="chaotic">Chaotic Meme Edit (High Energy!)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="toggle-row">
+          <div>
+            <div style="font-weight:600;">Smart Jump-Cuts &amp; Punch-In Zooms</div>
+            <div style="font-size:0.77rem;color:var(--muted);">Snappy cuts, audio-reactive zooms, and SFX hits</div>
+          </div>
+          <input type="checkbox" id="jumpCuts" checked />
+        </div>
+
+        <button type="submit" id="submitBtn" class="btn-primary" style="width:100%;margin-top:16px;">
+          🎬 Generate 9:16 YouTube Short
+        </button>
+
+        <div id="progressWrap" class="progress-wrap">
+          <div class="status-text">
+            <span id="statusMsg">Starting...</span>
+            <span id="statusPct">0%</span>
+          </div>
+          <div class="progress-bar-bg">
+            <div id="progressFill" class="progress-bar-fill"></div>
+          </div>
+        </div>
+
+        <div id="errorBox" class="error-box"></div>
+      </form>
+
+      <!-- Right Preview -->
+      <div class="panel">
+        <div style="font-weight:700;margin-bottom:12px;text-align:center;font-size:0.95rem;">📱 YouTube Short Preview (9:16)</div>
+        <div class="phone-frame">
+          <div id="placeholder" class="placeholder">
+            <div style="font-size:2.2rem;margin-bottom:8px;">🎬</div>
+            Upload a clip or click <b>Use Demo GTA Clip</b>, then hit <b>Generate 9:16 YouTube Short</b>.<br/><br/>
+            Live 9:16 rendering with facecam/avatar, karaoke subtitles, Vine Boom / GTA Wasted SFX &amp; meme stamps!
+          </div>
+          <canvas id="liveCanvas" width="720" height="1280" style="display:none;width:100%;height:100%;object-fit:contain;"></canvas>
+          <video id="previewVideo" controls playsinline loop></video>
+        </div>
+
+        <div id="statsBadges" class="stats-badges"></div>
+        <a id="downloadBtn" class="dl-btn" href="#" download="youtube_short.webm">⬇️ Download 9:16 Short</a>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
