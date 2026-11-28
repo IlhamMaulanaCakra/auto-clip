@@ -40,9 +40,9 @@ function buildTimedWords(scriptText, durationSec) {
 
 function planCuesFromWords(words, intensity, durationSec) {
   const minSpace = intensity === 'chill' ? 4.5 : intensity === 'chaotic' ? 1.8 : 2.8;
-  const failKw = new Set(['wasted', 'dead', 'died', 'rip', 'killed', 'crashed']);
-  const winKw = new Set(['clutch', 'win', 'won', 'passed', 'mission', 'gg', 'insane']);
-  const shockKw = new Set(['what', 'wtf', 'bro', 'bruh', 'wait', 'way', 'no', 'omg']);
+  const failKw = new Set(['fail', 'oof', 'cooked', 'dead', 'died', 'rip', 'wrong', 'damage', 'mistake']);
+  const winKw = new Set(['cinema', 'facts', 'genius', 'win', 'won', 'insane', 'crazy', 'worked', 'clutch']);
+  const shockKw = new Set(['what', 'wtf', 'bro', 'bruh', 'wait', 'way', 'no', 'omg', 'actually']);
 
   const cues = [];
   let lastT = -99;
@@ -51,10 +51,10 @@ function planCuesFromWords(words, intensity, durationSec) {
     const clean = w.word.toLowerCase().replace(/[^a-z0-9]/g, '');
     if (w.start - lastT < minSpace || w.start > durationSec - 0.6) continue;
     if (failKw.has(clean)) {
-      cues.push({ time: w.start, dur: 1.5, sfx: 'wasted_hit', meme: 'wasted', zoom: 1.15, effect: 'wasted' });
+      cues.push({ time: w.start, dur: 1.5, sfx: 'dramatic_hit', meme: 'oof_fail', zoom: 1.15, effect: 'dramatic' });
       lastT = w.start;
     } else if (winKw.has(clean)) {
-      cues.push({ time: w.start, dur: 1.4, sfx: 'level_up', meme: 'mission_passed', zoom: 1.16, effect: 'flash' });
+      cues.push({ time: w.start, dur: 1.4, sfx: 'hype_chime', meme: 'big_w', zoom: 1.16, effect: 'flash' });
       lastT = w.start;
     } else if (shockKw.has(clean)) {
       cues.push({
@@ -85,57 +85,44 @@ function drawRoundedRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function drawDemoGtaFrame(ctx, t, outW, outH) {
-  // Stylized neon Vice-City highway demo scene so user can test with 1 click!
-  const sky = ctx.createLinearGradient(0, 0, 0, outH * 0.55);
-  sky.addColorStop(0, '#1e1b4b');
-  sky.addColorStop(0.55, '#be185d');
-  sky.addColorStop(1, '#f97316');
-  ctx.fillStyle = sky;
+function drawDemoCreatorFrame(ctx, t, outW, outH) {
+  // Universal modern creator studio / podcast / stream demo background
+  const bg = ctx.createLinearGradient(0, 0, outW, outH);
+  bg.addColorStop(0, '#0f172a');
+  bg.addColorStop(0.5, '#1e1b4b');
+  bg.addColorStop(1, '#312e81');
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, outW, outH);
 
-  // Retro sunset sun
-  ctx.fillStyle = '#fde047';
-  ctx.beginPath();
-  ctx.arc(outW * 0.5, outH * 0.38, 120, 0, Math.PI * 2);
-  ctx.fill();
+  // Ambient moving neon glow orbs
+  const orb1X = outW * 0.5 + Math.sin(t * 1.3) * 180;
+  const orb1Y = outH * 0.32 + Math.cos(t * 1.1) * 70;
+  const g1 = ctx.createRadialGradient(orb1X, orb1Y, 20, orb1X, orb1Y, 260);
+  g1.addColorStop(0, 'rgba(99, 102, 241, 0.55)');
+  g1.addColorStop(1, 'rgba(99, 102, 241, 0)');
+  ctx.fillStyle = g1;
+  ctx.fillRect(0, 0, outW, outH);
 
-  // Road perspective
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(0, outH * 0.45, outW, outH * 0.55);
-
-  ctx.strokeStyle = '#38bdf8';
-  ctx.lineWidth = 4;
-  for (let i = 0; i < 8; i++) {
-    const y = outH * 0.46 + ((i * 85 + t * 240) % (outH * 0.54));
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(outW, y);
-    ctx.stroke();
+  // Center dynamic studio audio spectrum bars
+  const bars = 24;
+  const barW = 16;
+  const gap = 10;
+  const startX = (outW - (bars * barW + (bars - 1) * gap)) / 2;
+  const baseY = outH * 0.48;
+  for (let i = 0; i < bars; i++) {
+    const wave = Math.abs(Math.sin(t * 6.5 + i * 0.55)) * 150 + 28;
+    ctx.fillStyle = i % 2 === 0 ? '#38bdf8' : '#a855f7';
+    drawRoundedRect(ctx, startX + i * (barW + gap), baseY - wave / 2, barW, wave, 8);
+    ctx.fill();
   }
 
-  // Drifting sports car silhouette
-  const carX = outW * 0.5 + Math.sin(t * 2.6) * 140;
-  const carY = outH * 0.67;
-  ctx.save();
-  ctx.translate(carX, carY);
-  ctx.rotate(Math.cos(t * 2.6) * 0.14);
-  ctx.fillStyle = '#ec4899';
-  drawRoundedRect(ctx, -95, -40, 190, 82, 18);
+  // Clean sample content badge
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+  drawRoundedRect(ctx, 32, 34, 290, 50, 14);
   ctx.fill();
-  ctx.fillStyle = '#38bdf8';
-  drawRoundedRect(ctx, -62, -26, 124, 34, 10);
-  ctx.fill();
-  // Tail lights
-  ctx.fillStyle = '#ef4444';
-  ctx.fillRect(-85, 22, 34, 12);
-  ctx.fillRect(51, 22, 34, 12);
-  ctx.restore();
-
-  // HUD Wanted Stars
-  ctx.fillStyle = '#facc15';
-  ctx.font = 'bold 34px Impact, Arial Black, sans-serif';
-  ctx.fillText('★ ★ ★ ★ ☆   VICE DRIFT', 34, 62);
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = 'bold 24px "Segoe UI", Arial, sans-serif';
+  ctx.fillText('● DEMO SAMPLE CLIP', 54, 67);
 }
 
 function drawKaraokeCaption(ctx, words, curTime, yCenter) {
@@ -202,19 +189,19 @@ export async function renderShortInBrowser({
 }) {
   onProgress('Loading built-in avatars, memes & SFX...', 10);
 
-  const [avIdle, avTalk, wastedImg, passedImg, broImg, shockImg, liveImg] = await Promise.all([
+  const [avIdle, avTalk, oofImg, bigWImg, broImg, shockImg, liveImg] = await Promise.all([
     loadImg(avatarFile ? URL.createObjectURL(avatarFile) : '/assets/avatars/avatar_idle.png'),
     loadImg(avatarFile ? URL.createObjectURL(avatarFile) : '/assets/avatars/avatar_talk.png'),
-    loadImg('/assets/memes/wasted.png'),
-    loadImg('/assets/memes/mission_passed.png'),
+    loadImg('/assets/memes/oof_fail.png'),
+    loadImg('/assets/memes/big_w.png'),
     loadImg('/assets/memes/bro_what.png'),
     loadImg('/assets/memes/shock_stamp.png'),
     loadImg('/assets/memes/live_reaction.png'),
   ]);
 
   const memeMap = {
-    wasted: wastedImg,
-    mission_passed: passedImg,
+    oof_fail: oofImg,
+    big_w: bigWImg,
     bro_what: broImg,
     shock_stamp: shockImg,
     live_reaction: liveImg,
@@ -225,7 +212,7 @@ export async function renderShortInBrowser({
   const analyser = audioCtx.createAnalyser();
   analyser.fftSize = 256;
 
-  const sfxNames = ['vine_boom', 'whoosh', 'wasted_hit', 'level_up', 'record_scratch', 'pop'];
+  const sfxNames = ['vine_boom', 'whoosh', 'dramatic_hit', 'hype_chime', 'record_scratch', 'pop'];
   const sfxBuffers = {};
   await Promise.all(
     sfxNames.map(async (name) => {
@@ -337,7 +324,7 @@ export async function renderShortInBrowser({
         ctx.translate(W / 2, H / 2);
         ctx.scale(activeZoom, activeZoom);
         ctx.translate(-W / 2, -H / 2);
-        drawDemoGtaFrame(ctx, t, W, H);
+        drawDemoCreatorFrame(ctx, t, W, H);
         ctx.restore();
       } else if (isSplitCam) {
         const vw = videoEl.videoWidth || 1280;
@@ -377,7 +364,7 @@ export async function renderShortInBrowser({
       }
 
       // Effects
-      if (activeEffect === 'wasted') {
+      if (activeEffect === 'dramatic') {
         ctx.fillStyle = 'rgba(120, 10, 10, 0.38)';
         ctx.fillRect(0, 0, W, H);
       } else if (activeEffect === 'flash') {
@@ -406,7 +393,7 @@ export async function renderShortInBrowser({
       // Meme Overlay
       if (activeMeme && memeMap[activeMeme]) {
         const mImg = memeMap[activeMeme];
-        if (activeMeme === 'wasted' || activeMeme === 'mission_passed') {
+        if (activeMeme === 'oof_fail' || activeMeme === 'big_w') {
           const mh = (W / mImg.width) * mImg.height;
           ctx.drawImage(mImg, 0, (H - mh) / 2 - 90, W, mh);
         } else {

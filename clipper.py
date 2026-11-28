@@ -375,11 +375,11 @@ def plan_edits_with_gemini_or_local(
                 f"[{w['start']:.1f}s]{w['word']}" for w in remapped_words[:180]
             )
             prompt = (
-                "You are a viral YouTube Shorts gaming editor. Given word timestamps, return a JSON array of "
+                "You are a viral YouTube Shorts editor. Given word timestamps, return a JSON array of "
                 f"up to {max_cues} punchy edit cues spaced at least {min_spacing}s apart within 0..{total_dur:.1f}s.\n"
-                "Allowed sfx: ['vine_boom','whoosh','wasted_hit','level_up','record_scratch','pop']\n"
-                "Allowed meme: ['wasted','mission_passed','bro_what','shock_stamp','live_reaction', null]\n"
-                "Allowed effect: ['wasted','flash', null]\n"
+                "Allowed sfx: ['vine_boom','whoosh','dramatic_hit','hype_chime','record_scratch','pop']\n"
+                "Allowed meme: ['oof_fail','big_w','bro_what','shock_stamp','live_reaction', null]\n"
+                "Allowed effect: ['dramatic','flash', null]\n"
                 "Each item: {\"time\": float, \"sfx\": str, \"meme\": str|null, \"zoom\": 1.15, \"effect\": str|null}\n"
                 f"Transcript:\n{transcript_lines}\nReturn ONLY raw JSON array."
             )
@@ -394,7 +394,7 @@ def plan_edits_with_gemini_or_local(
                 if 0.2 <= t <= total_dur - 0.4:
                     cues.append(EditCue(
                         time=t,
-                        duration=1.35 if item.get("meme") in ("wasted", "mission_passed") else 1.0,
+                        duration=1.35 if item.get("meme") in ("oof_fail", "big_w") else 1.0,
                         sfx=item.get("sfx"),
                         meme=item.get("meme"),
                         zoom=float(item.get("zoom") or 1.15),
@@ -405,9 +405,9 @@ def plan_edits_with_gemini_or_local(
 
     # Local Keyword + Audio Spike Meme/SFX Planner
     if not cues:
-        fail_kw = {"wasted", "dead", "died", "rip", "killed", "busted", "crashed", "lose", "lost"}
-        win_kw = {"clutch", "win", "won", "easy", "gg", "insane", "crazy", "goat", "boom"}
-        shock_kw = {"what", "wtf", "bro", "bruh", "wait", "way", "omg", "god", "ayo", "hell", "stop", "nah"}
+        fail_kw = {"fail", "oof", "cooked", "dead", "died", "rip", "wrong", "mistake", "damage", "lost"}
+        win_kw = {"cinema", "facts", "genius", "win", "won", "easy", "insane", "crazy", "goat", "clutch", "boom"}
+        shock_kw = {"what", "wtf", "bro", "bruh", "wait", "way", "omg", "god", "ayo", "stop", "nah", "actually"}
 
         last_t = -99.0
         for idx, w in enumerate(remapped_words):
@@ -423,10 +423,10 @@ def plan_edits_with_gemini_or_local(
             pair = f"{prev_clean} {clean}".strip()
 
             if clean in fail_kw:
-                cues.append(EditCue(time=t, duration=1.55, sfx="wasted_hit", meme="wasted", zoom=1.14, effect="wasted"))
+                cues.append(EditCue(time=t, duration=1.55, sfx="dramatic_hit", meme="oof_fail", zoom=1.14, effect="dramatic"))
                 last_t = t
-            elif pair in ("lets go", "let go") or clean in win_kw:
-                cues.append(EditCue(time=t, duration=1.45, sfx="level_up", meme="mission_passed", zoom=1.16, effect="flash"))
+            elif pair in ("lets go", "let go", "big w") or clean in win_kw:
+                cues.append(EditCue(time=t, duration=1.45, sfx="hype_chime", meme="big_w", zoom=1.16, effect="flash"))
                 last_t = t
             elif pair == "no way" or clean in shock_kw:
                 meme_pick = "bro_what" if (len(cues) % 2 == 0) else "shock_stamp"
@@ -906,10 +906,10 @@ def generate_short(
 
         # Preload meme overlays
         meme_imgs = {}
-        for m_name in ("wasted", "mission_passed", "bro_what", "shock_stamp", "live_reaction"):
+        for m_name in ("oof_fail", "big_w", "bro_what", "shock_stamp", "live_reaction"):
             mp = os.path.join(assets["meme_dir"], f"{m_name}.png")
             if os.path.exists(mp):
-                target_mw = OUT_W if m_name in ("wasted", "mission_passed") else 360
+                target_mw = OUT_W if m_name in ("oof_fail", "big_w") else 360
                 meme_imgs[m_name] = load_png_bgra(mp, max_w=target_mw)
 
         # Pre-render subtitle chunks (fast lookup by frame!)
@@ -1029,8 +1029,8 @@ def generate_short(
                 else:
                     canvas = crop_fill_aspect(frame, OUT_W, OUT_H, zoom=active_zoom)
 
-            # Special visual effects (GTA WASTED grayscale/red tint or impact flash)
-            if active_effect == "wasted":
+            # Special visual effects (dramatic desaturated tint or impact flash)
+            if active_effect == "dramatic":
                 gray = cv2.cvtColor(canvas, cv2.COLOR_BGR2GRAY)
                 tinted = cv2.merge([
                     (gray * 0.45).astype(np.uint8),
@@ -1054,11 +1054,10 @@ def generate_short(
             # Draw Meme Visual Overlay
             if active_meme and active_meme in meme_imgs:
                 m_bgra = meme_imgs[active_meme]
-                if active_meme in ("wasted", "mission_passed"):
+                if active_meme in ("oof_fail", "big_w"):
                     mx = 0
                     my = (OUT_H - m_bgra.shape[0]) // 2 - 90
                 else:
-                    # Pop-in animation on top-left / upper area
                     mx = (OUT_W - m_bgra.shape[1]) // 2
                     my = 115
                 alpha_Composite_bgra(canvas, m_bgra, mx, my)

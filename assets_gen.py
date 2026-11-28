@@ -1,10 +1,9 @@
 """
-Generates built-in royalty-free SFX (.wav), default reactive PNGtuber avatars,
-and meme visual overlays (.png) so the auto-clipper works out of the box.
+Generates built-in royalty-free SFX (.wav), default reactive creator/streamer avatars,
+and universal YouTube Shorts meme visual overlays (.png).
 """
 
 import os
-import math
 import numpy as np
 from scipy.io import wavfile
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
@@ -62,14 +61,13 @@ def generate_sfx(sfx_dir: str):
         noise = rng.normal(0, 1, len(t))
         env = np.sin(np.pi * (t / dur)) ** 2.2
         sweep = np.sin(2 * np.pi * (180 + 900 * (t / dur) ** 2) * t) * 0.35
-        # Simple moving-average lowpass feel
         kernel = np.ones(18) / 18
         filtered = np.convolve(noise, kernel, mode="same")
         _save_wav(whoosh_path, (filtered * 1.4 + sweep) * env)
 
-    # 3. Dramatic fail / WASTED low bell thud
-    bell_path = os.path.join(sfx_dir, "wasted_hit.wav")
-    if not os.path.exists(bell_path):
+    # 3. Dramatic fail / plot-twist low hit
+    hit_path = os.path.join(sfx_dir, "dramatic_hit.wav")
+    if not os.path.exists(hit_path):
         dur = 1.5
         t = np.linspace(0, dur, int(SAMPLE_RATE * dur), endpoint=False)
         hit = (
@@ -79,9 +77,9 @@ def generate_sfx(sfx_dir: str):
             + 0.5 * np.sin(2 * np.pi * 55 * t) * np.exp(-1.8 * t)
         )
         transient = np.random.default_rng(99).normal(0, 1, len(t)) * np.exp(-40 * t) * 0.5
-        _save_wav(bell_path, np.tanh((hit + transient) * 1.6))
+        _save_wav(hit_path, np.tanh((hit + transient) * 1.6))
 
-    # 4. Crisp pop for meme badge / caption highlight
+    # 4. Crisp pop for caption/badge appearance
     pop_path = os.path.join(sfx_dir, "pop.wav")
     if not os.path.exists(pop_path):
         dur = 0.14
@@ -102,10 +100,10 @@ def generate_sfx(sfx_dir: str):
         env = np.exp(-3.5 * t)
         _save_wav(scratch_path, grit * env)
 
-    # 6. Hype / Mission Passed chime
-    win_path = os.path.join(sfx_dir, "level_up.wav")
+    # 6. Bright hype chime
+    win_path = os.path.join(sfx_dir, "hype_chime.wav")
     if not os.path.exists(win_path):
-        notes = [523.25, 659.25, 783.99, 1046.50]  # C5 E5 G5 C6
+        notes = [523.25, 659.25, 783.99, 1046.50]
         parts = []
         for idx, f in enumerate(notes):
             ndur = 0.12 if idx < 3 else 0.45
@@ -124,7 +122,6 @@ def _draw_avatar(path: str, talking: bool):
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
 
-    # Outer glow ring when talking
     if talking:
         glow = Image.new("RGBA", (size, size), (0, 0, 0, 0))
         gd = ImageDraw.Draw(glow)
@@ -133,32 +130,18 @@ def _draw_avatar(path: str, talking: bool):
         img = Image.alpha_composite(img, glow)
         d = ImageDraw.Draw(img)
 
-    # Circular dark backdrop badge
     d.ellipse((34, 34, size - 34, size - 34), fill=(22, 25, 38, 235), outline=(99, 102, 241, 255), width=8)
-
-    # Shoulders / hoodie
     d.pieslice((75, 255, size - 75, 455), start=180, end=360, fill=(79, 70, 229, 255), outline=(15, 23, 42, 255), width=6)
-    # Hoodie drawstrings
     d.line((182, 295, 182, 345), fill=(226, 232, 240, 255), width=6)
     d.line((238, 295, 238, 345), fill=(226, 232, 240, 255), width=6)
-
-    # Headband (headset)
     d.arc((92, 74, size - 92, 285), start=180, end=360, fill=(30, 41, 59, 255), width=20)
     d.arc((98, 80, size - 98, 280), start=185, end=355, fill=(56, 189, 248, 255), width=6)
-
-    # Head
     d.ellipse((118, 108, size - 118, 292), fill=(255, 220, 185, 255), outline=(15, 23, 42, 255), width=6)
-
-    # Hair tuft
     d.polygon([(130, 145), (165, 92), (215, 112), (255, 88), (290, 145), (210, 132)], fill=(30, 41, 59, 255))
-
-    # Ear cups
     d.rounded_rectangle((86, 168, 124, 242), radius=14, fill=(15, 23, 42, 255), outline=(56, 189, 248, 255), width=4)
     d.rounded_rectangle((size - 124, 168, size - 86, 242), radius=14, fill=(15, 23, 42, 255), outline=(56, 189, 248, 255), width=4)
 
-    # Eyes
     if talking:
-        # Excited happy eyes
         d.ellipse((156, 172, 184, 204), fill=(15, 23, 42, 255))
         d.ellipse((236, 172, 264, 204), fill=(15, 23, 42, 255))
         d.ellipse((164, 177, 175, 188), fill=(255, 255, 255, 255))
@@ -169,18 +152,15 @@ def _draw_avatar(path: str, talking: bool):
         d.ellipse((165, 180, 173, 188), fill=(255, 255, 255, 255))
         d.ellipse((245, 180, 253, 188), fill=(255, 255, 255, 255))
 
-    # Blush cheeks
     d.ellipse((138, 208, 164, 224), fill=(251, 113, 133, 130))
     d.ellipse((256, 208, 282, 224), fill=(251, 113, 133, 130))
 
-    # Mouth
     if talking:
         d.pieslice((178, 214, 242, 268), start=0, end=180, fill=(190, 18, 60, 255), outline=(15, 23, 42, 255), width=5)
         d.pieslice((190, 238, 230, 266), start=0, end=180, fill=(251, 113, 133, 255))
     else:
         d.arc((186, 218, 234, 246), start=10, end=170, fill=(15, 23, 42, 255), width=6)
 
-    # Boom mic
     d.line((106, 226, 172, 256), fill=(51, 65, 85, 255), width=7)
     mic_color = (57, 255, 20, 255) if talking else (148, 163, 184, 255)
     d.ellipse((165, 247, 185, 265), fill=mic_color, outline=(15, 23, 42, 255), width=3)
@@ -192,76 +172,70 @@ def _draw_avatar(path: str, talking: bool):
 def generate_memes(meme_dir: str):
     os.makedirs(meme_dir, exist_ok=True)
 
-    # 1. GTA-style WASTED banner (720x260)
-    wasted_path = os.path.join(meme_dir, "wasted.png")
-    if not os.path.exists(wasted_path):
-        w, h = 720, 240
-        img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-        d = ImageDraw.Draw(img)
-        d.rectangle((0, 45, w, 195), fill=(0, 0, 0, 185))
-        font = _load_font(104, bold=True)
-        txt = "WASTED"
-        bbox = d.textbbox((0, 0), txt, font=font)
-        tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-        tx, ty = (w - tw) // 2, (h - th) // 2 - 12
-        d.text((tx, ty), txt, font=font, fill=(220, 38, 38, 255), stroke_width=8, stroke_fill=(0, 0, 0, 255))
-        img.save(wasted_path)
+    # 1. Universal dramatic fail / roast banner
+    oof_path = os.path.join(meme_dir, "oof_fail.png")
+    w, h = 720, 240
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rectangle((0, 45, w, 195), fill=(0, 0, 0, 190))
+    font = _load_font(68, bold=True)
+    txt = "EMOTIONAL DAMAGE"
+    bbox = d.textbbox((0, 0), txt, font=font)
+    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+    d.text(((w - tw) // 2, (h - th) // 2 - 10), txt, font=font, fill=(239, 68, 68, 255), stroke_width=7, stroke_fill=(0, 0, 0, 255))
+    img.save(oof_path)
 
-    # 2. GTA-style MISSION PASSED / RESPECT + (720x250)
-    passed_path = os.path.join(meme_dir, "mission_passed.png")
-    if not os.path.exists(passed_path):
-        w, h = 720, 250
-        img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-        d = ImageDraw.Draw(img)
-        d.rectangle((0, 30, w, 220), fill=(0, 0, 0, 170))
-        f1 = _load_font(68, bold=True)
-        f2 = _load_font(48, bold=True)
-        t1, t2 = "MISSION PASSED!", "RESPECT +"
-        b1 = d.textbbox((0, 0), t1, font=f1)
-        b2 = d.textbbox((0, 0), t2, font=f2)
-        d.text(((w - (b1[2] - b1[0])) // 2, 48), t1, font=f1, fill=(245, 158, 11, 255), stroke_width=6, stroke_fill=(0, 0, 0, 255))
-        d.text(((w - (b2[2] - b2[0])) // 2, 136), t2, font=f2, fill=(255, 255, 255, 255), stroke_width=5, stroke_fill=(0, 0, 0, 255))
-        img.save(passed_path)
+    # 2. Universal hype / epic moment banner
+    cinema_path = os.path.join(meme_dir, "big_w.png")
+    w, h = 720, 250
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rectangle((0, 32, w, 218), fill=(0, 0, 0, 175))
+    f1 = _load_font(68, bold=True)
+    f2 = _load_font(44, bold=True)
+    t1, t2 = "ABSOLUTE CINEMA", "BIG W"
+    b1 = d.textbbox((0, 0), t1, font=f1)
+    b2 = d.textbbox((0, 0), t2, font=f2)
+    d.text(((w - (b1[2] - b1[0])) // 2, 48), t1, font=f1, fill=(250, 204, 21, 255), stroke_width=6, stroke_fill=(0, 0, 0, 255))
+    d.text(((w - (b2[2] - b2[0])) // 2, 138), t2, font=f2, fill=(255, 255, 255, 255), stroke_width=5, stroke_fill=(0, 0, 0, 255))
+    img.save(cinema_path)
 
-    # 3. Meme reaction stamp: "BRO WHAT?!" badge
+    # 3. "BRO WHAT?!" reaction stamp
     wtf_path = os.path.join(meme_dir, "bro_what.png")
-    if not os.path.exists(wtf_path):
-        w, h = 480, 150
-        img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-        d = ImageDraw.Draw(img)
-        d.rounded_rectangle((10, 15, w - 10, h - 15), radius=24, fill=(239, 68, 68, 240), outline=(255, 255, 255, 255), width=6)
-        f = _load_font(58, bold=True)
-        t = "BRO WHAT?!"
-        b = d.textbbox((0, 0), t, font=f)
-        d.text(((w - (b[2] - b[0])) // 2, (h - (b[3] - b[1])) // 2 - 8), t, font=f, fill=(255, 255, 255, 255), stroke_width=5, stroke_fill=(0, 0, 0, 255))
-        img = img.rotate(-6, expand=True, resample=Image.Resampling.BICUBIC)
-        img.save(wtf_path)
+    w, h = 480, 150
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle((10, 15, w - 10, h - 15), radius=24, fill=(239, 68, 68, 240), outline=(255, 255, 255, 255), width=6)
+    f = _load_font(58, bold=True)
+    t = "BRO WHAT?!"
+    b = d.textbbox((0, 0), t, font=f)
+    d.text(((w - (b[2] - b[0])) // 2, (h - (b[3] - b[1])) // 2 - 8), t, font=f, fill=(255, 255, 255, 255), stroke_width=5, stroke_fill=(0, 0, 0, 255))
+    img = img.rotate(-6, expand=True, resample=Image.Resampling.BICUBIC)
+    img.save(wtf_path)
 
-    # 4. "WAIT FOR IT..." / Shock "!!" stamp
+    # 4. "NO WAY !!" stamp
     shock_path = os.path.join(meme_dir, "shock_stamp.png")
-    if not os.path.exists(shock_path):
-        w, h = 420, 150
-        img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-        d = ImageDraw.Draw(img)
-        d.rounded_rectangle((10, 15, w - 10, h - 15), radius=24, fill=(250, 204, 21, 245), outline=(0, 0, 0, 255), width=7)
-        f = _load_font(62, bold=True)
-        t = "NO WAY !!"
-        b = d.textbbox((0, 0), t, font=f)
-        d.text(((w - (b[2] - b[0])) // 2, (h - (b[3] - b[1])) // 2 - 8), t, font=f, fill=(15, 23, 42, 255), stroke_width=3, stroke_fill=(255, 255, 255, 255))
-        img = img.rotate(5, expand=True, resample=Image.Resampling.BICUBIC)
-        img.save(shock_path)
+    w, h = 420, 150
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle((10, 15, w - 10, h - 15), radius=24, fill=(250, 204, 21, 245), outline=(0, 0, 0, 255), width=7)
+    f = _load_font(62, bold=True)
+    t = "NO WAY !!"
+    b = d.textbbox((0, 0), t, font=f)
+    d.text(((w - (b[2] - b[0])) // 2, (h - (b[3] - b[1])) // 2 - 8), t, font=f, fill=(15, 23, 42, 255), stroke_width=3, stroke_fill=(255, 255, 255, 255))
+    img = img.rotate(5, expand=True, resample=Image.Resampling.BICUBIC)
+    img.save(shock_path)
 
-    # 5. Classic "LIVE REACTION" meme header bar
+    # 5. Classic "LIVE REACTION" badge
     live_path = os.path.join(meme_dir, "live_reaction.png")
-    if not os.path.exists(live_path):
-        w, h = 500, 110
-        img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-        d = ImageDraw.Draw(img)
-        d.rounded_rectangle((8, 8, w - 8, h - 8), radius=16, fill=(220, 38, 38, 245), outline=(255, 255, 255, 255), width=5)
-        d.ellipse((28, 35, 58, 65), fill=(255, 255, 255, 255))
-        f = _load_font(44, bold=True)
-        d.text((74, 26), "LIVE REACTION", font=f, fill=(255, 255, 255, 255), stroke_width=4, stroke_fill=(0, 0, 0, 255))
-        img.save(live_path)
+    w, h = 500, 110
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle((8, 8, w - 8, h - 8), radius=16, fill=(220, 38, 38, 245), outline=(255, 255, 255, 255), width=5)
+    d.ellipse((28, 35, 58, 65), fill=(255, 255, 255, 255))
+    f = _load_font(44, bold=True)
+    d.text((74, 26), "LIVE REACTION", font=f, fill=(255, 255, 255, 255), stroke_width=4, stroke_fill=(0, 0, 0, 255))
+    img.save(live_path)
 
 
 def ensure_all_assets(base_dir: str) -> dict:

@@ -21,13 +21,13 @@ const demoBtn = document.getElementById('demoBtn');
 browserVideoFile.addEventListener('change', () => {
   if (browserVideoFile.files?.[0]) {
     useDemoClip = false;
-    demoBtn.textContent = '🎮 Switch Back to Demo Clip';
+    demoBtn.textContent = '✨ Switch Back to Demo Clip';
   }
 });
 demoBtn.addEventListener('click', () => {
   useDemoClip = true;
   browserVideoFile.value = '';
-  demoBtn.textContent = '✅ Demo GTA Clip Selected';
+  demoBtn.textContent = '✅ Demo Sample Clip Selected';
 });
 
 // Mode switching

@@ -30,15 +30,15 @@
         <div id="browserInputs">
           <div class="or-file">
             <div style="flex:1">
-              <div style="font-weight:600;color:#e2e8f0;margin-bottom:4px;">Upload Gameplay / Stream Clip (.mp4, .webm, .mov)</div>
+              <div style="font-weight:600;color:#e2e8f0;margin-bottom:4px;">Upload Any Video Clip (.mp4, .webm, .mov)</div>
               <input type="file" id="browserVideoFile" accept="video/*" />
             </div>
-            <button type="button" id="demoBtn" class="btn-secondary">🎮 Use Demo GTA Clip</button>
+            <button type="button" id="demoBtn" class="btn-secondary">✨ Use Demo Sample Clip</button>
           </div>
 
           <div class="field" style="margin-bottom:14px;">
-            <label>Auto-Captions Script (Keywords like "wasted", "clutch", "bro what", "no way" auto-trigger Memes &amp; SFX!)</label>
-            <textarea id="captionScript" rows="2">Yo chat watch this insane GTA drift... wait bro what?! Oh no we are WASTED! No way clutch mission passed!</textarea>
+            <label>Auto-Captions Script (Keywords like "fail", "oof", "cinema", "bro what", "no way" auto-trigger Memes &amp; SFX!)</label>
+            <textarea id="captionScript" rows="2">Wait listen to this crazy story... bro what?! Oh no that fail is pure damage! No way that actually worked, absolute cinema!</textarea>
           </div>
         </div>
 
@@ -64,13 +64,13 @@
               <option value="cam_br">Split-Screen Facecam — Bottom Right</option>
               <option value="cam_tl">Split-Screen Facecam — Top Left</option>
               <option value="cam_tr">Split-Screen Facecam — Top Right</option>
-              <option value="none">Gameplay Only (No Cam/Avatar)</option>
+              <option value="none">Video Only (No Cam/Avatar)</option>
             </select>
           </div>
           <div class="field">
-            <label>Vertical Gameplay Framing</label>
+            <label>Vertical Video Framing</label>
             <select id="gameplayFit" name="gameplay_fit">
-              <option value="crop" selected>Full-Screen Action Crop (9:16)</option>
+              <option value="crop" selected>Full-Screen Center Crop (9:16)</option>
               <option value="blur">Wide View + Blurred Background</option>
             </select>
           </div>
@@ -95,7 +95,7 @@
             <label>Meme / SFX / Zoom Intensity</label>
             <select id="editIntensity" name="edit_intensity">
               <option value="chill">Chill (Subtle Zooms &amp; Clean Cuts)</option>
-              <option value="balanced" selected>Balanced (Vine Boom, GTA Wasted/Win &amp; Stamps)</option>
+              <option value="balanced" selected>Balanced (Vine Boom, Zoom Cuts &amp; Meme Stamps)</option>
               <option value="chaotic">Chaotic Meme Edit (High Energy!)</option>
             </select>
           </div>
@@ -132,8 +132,8 @@
         <div class="phone-frame">
           <div id="placeholder" class="placeholder">
             <div style="font-size:2.2rem;margin-bottom:8px;">🎬</div>
-            Upload a clip or click <b>Use Demo GTA Clip</b>, then hit <b>Generate 9:16 YouTube Short</b>.<br/><br/>
-            Live 9:16 rendering with facecam/avatar, karaoke subtitles, Vine Boom / GTA Wasted SFX &amp; meme stamps!
+            Upload any video clip or click <b>Use Demo Sample Clip</b>, then hit <b>Generate 9:16 YouTube Short</b>.<br/><br/>
+            Live 9:16 rendering for any content with facecam/avatar, karaoke subtitles, SFX &amp; meme stamps!
           </div>
           <canvas id="liveCanvas" width="720" height="1280" style="display:none;width:100%;height:100%;object-fit:contain;"></canvas>
           <video id="previewVideo" controls playsinline loop></video>
