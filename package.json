@@ -1,16 +1,16 @@
 {
-  "name": "auto-clip-shorts",
+  "name": "yt-chat-spike-clipper",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "1-Click YouTube Shorts Auto-Clipper — Vercel-ready Browser Studio + Local Python yt-dlp/Whisper Worker",
+  "description": "Simple YouTube stream auto-clipper: detects high-pace chat spikes, crops streamer face/avatar into 9:16 Short, and adds subtitles.",
   "scripts": {
     "dev": "vite --port 5173",
     "dev:worker": "python app.py",
     "dev:all": "concurrently -k -n UI,WORKER -c cyan,yellow \"npm run dev\" \"npm run dev:worker\"",
     "build": "vite build",
     "preview": "vite preview --port 4173",
-    "test": "node --test tests/smoke.test.mjs"
+    "test": "node --test tests/chatSpike.test.mjs"
   },
   "devDependencies": {
     "concurrently": "^9.1.0",

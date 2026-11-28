@@ -1,7 +1,7 @@
 @echo off
-title AutoClip Shorts — 1-Click YouTube Shorts Generator
+title YouTube Chat-Spike Auto-Clipper
 cd /d "%~dp0"
-echo Starting AutoClip Shorts Web UI at http://127.0.0.1:5050 ...
-start "" http://127.0.0.1:5050
-python app.py
+echo Starting UI (http://localhost:5173) + Python Worker (5050)...
+start "" http://localhost:5173
+npm.cmd run dev:all
 pause

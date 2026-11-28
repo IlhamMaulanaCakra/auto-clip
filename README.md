@@ -1,23 +1,23 @@
-# ⚡ AutoClip Shorts — 1-Click YouTube Shorts Auto-Clipper (Vercel Ready)
+# ⚡ YouTube Chat-Spike Auto-Clipper
 
-Turn **any video, podcast, vlog, commentary, or stream link** into a vertical **9:16 YouTube Short** with creator facecam or reactive avatar, karaoke captions, SFX, and meme edits.
+A simple, focused YouTube-only stream auto-clipper:
+1. **High-Pace Chat Spike Detection:** Downloads YouTube Live Chat Replay via `yt-dlp` and finds the 5-second window with the highest messages-per-second spike.
+2. **Short Capture:** Downloads only the short clip window (`15s`–`55s`) around that spike.
+3. **9:16 Split-Screen Crop:** Main stream content on top + cropped streamer face or avatar corner on bottom (`Auto-Detect` or manual corner).
+4. **Clean Subtitles:** Local `faster-whisper` speech-to-text burned cleanly onto the clip.
 
-## Local Quick Start (`npm`)
-
+## Run Locally (`npm`)
 ```bash
 npm install
-npm run dev        # Frontend + Browser Studio at http://localhost:5173
-npm run build      # Production build (dist/)
-npm test           # Run local smoke tests
+npm run dev:all    # Starts UI (http://localhost:5173) + Python clipper worker (5050)
 ```
 
-To also enable direct **YouTube / Twitch / Kick URL** auto-clipping locally (with `yt-dlp` + `faster-whisper` + `FFmpeg`):
+Run tests & production build:
 ```bash
-npm run dev:all    # Runs Vite UI (5173) + Python Worker (5050) together
+npm run build
+npm test
 ```
 
-## Deploy to Vercel
-1. Import `https://github.com/IlhamMaulanaCakra/auto-clip` in [Vercel](https://vercel.com/new).
-2. Vercel auto-detects `vercel.json` (`npm run build` → `dist/`, plus `/api/health`).
-3. **Browser Studio Mode** works 100% client-side on Vercel out of the box (upload any video or use the built-in Demo Sample Clip, with reactive avatar/facecam, karaoke subtitles, Vine Boom / Dramatic Hit / Hype Chime SFX & universal meme stamps, and downloadable 9:16 video export).
-4. Optional: Host `app.py` (Python `yt-dlp` + `faster-whisper` worker) on Railway/Render/VPS and paste its URL in the **Stream / YouTube Link** tab to clip live URLs from your Vercel site.
+## Deploy UI to Vercel
+Import `https://github.com/IlhamMaulanaCakra/auto-clip` on [Vercel](https://vercel.com/new) (`vercel.json` is pre-configured).  
+Host `app.py` (Python `yt-dlp` + `faster-whisper` + `FFmpeg` worker) on Railway, Render, or a VPS, then paste its URL into **Worker Server URL** in the UI.
