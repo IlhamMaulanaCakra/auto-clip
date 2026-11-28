@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import healthHandler from '../api/health.js';
@@ -25,25 +24,22 @@ test('Vercel /api/health returns 200 OK', () => {
   assert.equal(body.ok, true);
 });
 
-test('production dist/index.html contains VOD Clip Editor UI', () => {
+test('production dist/index.html is local-import only (no YouTube link dependency)', () => {
   const distIndex = path.join(ROOT, 'dist', 'index.html');
   assert.ok(fs.existsSync(distIndex), 'Run npm run build first');
   const html = fs.readFileSync(distIndex, 'utf8');
-  assert.match(html, /VOD Clip Editor/);
+  assert.match(html, /ClipForge/);
+  assert.doesNotMatch(html, /youtube\.com/i);
 });
 
-test('Python editor_engine exports cut/merged segments, duplicated zoomed layers & edited subtitles', () => {
+test('Python editor_engine finds best window and exports cut/merged layers + edited subtitles', () => {
   const pyCode = `
-import os, json, subprocess, tempfile, numpy as np, cv2
+import os, json, subprocess, tempfile
 import editor_engine as ee
-
-assert ee.parse_timestamp("01:30") == 90.0
-assert ee.parse_timestamp("1:02:05") == 3725.0
 
 with tempfile.TemporaryDirectory() as td:
     src = os.path.join(td, "sample.mp4")
     ff = ee.get_ffmpeg()
-    # Generate 3s 16:9 test video with audio tone
     subprocess.run([
         ff, "-y",
         "-f", "lavfi", "-i", "testsrc=duration=3:size=640x360:rate=30",
@@ -51,6 +47,9 @@ with tempfile.TemporaryDirectory() as td:
         "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
         "-c:a", "aac", src
     ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+
+    s, e = ee.find_best_audio_window(src, 2.0, td)
+    assert e > s
 
     project = {
         "segments": [{"start": 0.0, "end": 1.0}, {"start": 1.5, "end": 2.5}],

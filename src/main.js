@@ -3,14 +3,14 @@ import './style.css';
 const OUT_W = 720;
 const OUT_H = 1280;
 
-// ---- App State ----
 const state = {
+  selectedFile: null,
   clipFilename: '',
   clipDuration: 0,
-  segments: [],          // [{ start, end }] in source video seconds
-  layers: [],            // [{ id, name, slotY, slotH, zoom, panX, panY }]
+  segments: [],
+  layers: [],
   activeLayerId: 1,
-  subtitles: [],         // [{ id, start, end, text }] in merged timeline seconds
+  subtitles: [],
   subtitleStyle: { fontSize: 42, yPct: 72, color: '#ffffff' },
   isPlaying: false,
   mergedTime: 0,
@@ -31,16 +31,6 @@ function fmtSec(sec) {
   const m = Math.floor(s / 60);
   const rem = (s % 60).toFixed(1).padStart(4, '0');
   return `${String(m).padStart(2, '0')}:${rem}`;
-}
-
-function fmtDurationHMS(sec) {
-  const s = Math.floor(sec || 0);
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const r = s % 60;
-  return h > 0
-    ? `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`
-    : `${m}:${String(r).padStart(2, '0')}`;
 }
 
 async function apiJson(path, opts = {}) {
@@ -77,10 +67,35 @@ async function apiJson(path, opts = {}) {
   badge.textContent = '○ Start worker: npm run dev:all';
 })();
 
-// ---- PHASE 1: VOD INSPECT, TIMESTAMP FETCH, OR UPLOAD ----
-const clipLenSlider = document.getElementById('clipLen');
-const clipLenVal = document.getElementById('clipLenVal');
-clipLenSlider.addEventListener('input', () => (clipLenVal.textContent = clipLenSlider.value));
+// ---- PHASE 1: LOCAL VIDEO IMPORT + AUTO-CLIP ----
+const autoLenSlider = document.getElementById('autoLen');
+const autoLenVal = document.getElementById('autoLenVal');
+autoLenSlider.addEventListener('input', () => (autoLenVal.textContent = autoLenSlider.value));
+
+const fileInput = document.getElementById('localUploadInput');
+const dropZone = document.getElementById('dropZone');
+const dropLabel = document.getElementById('dropLabel');
+const openEditorBtn = document.getElementById('openEditorBtn');
+
+function selectFile(file) {
+  if (!file) return;
+  state.selectedFile = file;
+  const mb = (file.size / (1024 * 1024)).toFixed(1);
+  dropLabel.textContent = `✅ ${file.name} (${mb} MB)`;
+  openEditorBtn.disabled = false;
+}
+
+fileInput.addEventListener('change', (e) => selectFile(e.target.files?.[0]));
+dropZone.addEventListener('dragover', (e) => {
+  e.preventDefault();
+  dropZone.classList.add('dragover');
+});
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+dropZone.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dropZone.classList.remove('dragover');
+  selectFile(e.dataTransfer.files?.[0]);
+});
 
 function setPhase1Msg(msg, isErr = false) {
   document.getElementById('phase1Status').style.display = !isErr && msg ? 'block' : 'none';
@@ -89,88 +104,64 @@ function setPhase1Msg(msg, isErr = false) {
   document.getElementById('phase1Err').textContent = isErr ? `⚠️ ${msg}` : '';
 }
 
-document.getElementById('inspectBtn').addEventListener('click', async () => {
-  const url = document.getElementById('vodUrl').value.trim();
-  if (!url) return setPhase1Msg('Paste a VOD URL first.', true);
-  setPhase1Msg('Inspecting VOD metadata...');
-  try {
-    const info = await apiJson('/api/inspect', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url }),
-    });
-    document.getElementById('vodInfoCard').style.display = 'flex';
-    document.getElementById('vodThumb').src = info.thumbnail || '';
-    document.getElementById('vodTitle').textContent = info.title;
-    document.getElementById('vodMeta').textContent = `${info.uploader ? info.uploader + ' • ' : ''}Total Duration: ${fmtDurationHMS(info.duration)}`;
-    setPhase1Msg('');
-  } catch (err) {
-    setPhase1Msg(err.message, true);
-  }
-});
+openEditorBtn.addEventListener('click', async () => {
+  if (!state.selectedFile) return;
+  openEditorBtn.disabled = true;
+  setPhase1Msg('Importing video into editor...');
 
-document.getElementById('fetchClipBtn').addEventListener('click', async () => {
-  const url = document.getElementById('vodUrl').value.trim();
-  if (!url) return setPhase1Msg('Paste a VOD URL first.', true);
-  const start = document.getElementById('startTs').value.trim() || '00:00';
-  const length = Number(clipLenSlider.value);
-
-  const btn = document.getElementById('fetchClipBtn');
-  btn.disabled = true;
-  setPhase1Msg(`Downloading ${length}s clip starting at ${start}...`);
   try {
-    const clip = await apiJson('/api/fetch', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url, start, length }),
-    });
+    const fd = new FormData();
+    fd.append('video', state.selectedFile);
+    const clip = await apiJson('/api/upload', { method: 'POST', body: fd });
+
+    let initSegments = [{ start: 0, end: clip.duration || 30 }];
+    let initSubs = [];
+
+    if (document.getElementById('autoRunCheck').checked) {
+      setPhase1Msg('Running Auto-Clip (finding best moment & generating editable Whisper subtitles)...');
+      const autoRes = await apiJson('/api/autoclip', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          filename: clip.filename,
+          length: Number(autoLenSlider.value),
+        }),
+      });
+      if (autoRes.segment) initSegments = [autoRes.segment];
+      initSubs = autoRes.subtitles || [];
+    }
+
     setPhase1Msg('');
-    enterEditorPhase(clip);
+    enterEditorPhase(clip, initSegments, initSubs);
   } catch (err) {
     setPhase1Msg(err.message, true);
   } finally {
-    btn.disabled = false;
+    openEditorBtn.disabled = false;
   }
 });
 
-document.getElementById('localUploadInput').addEventListener('change', async (e) => {
-  const file = e.target.files?.[0];
-  if (!file) return;
-  setPhase1Msg('Uploading local video into editor...');
-  try {
-    const fd = new FormData();
-    fd.append('video', file);
-    const clip = await apiJson('/api/upload', { method: 'POST', body: fd });
-    setPhase1Msg('');
-    enterEditorPhase(clip);
-  } catch (err) {
-    setPhase1Msg(err.message, true);
-  }
-});
-
-document.getElementById('backPhase1Btn').addEventListener('click', () => {
+document.getElementById('backImportBtn').addEventListener('click', () => {
   stopPlayback();
   document.getElementById('phase2').style.display = 'none';
   document.getElementById('phase1').style.display = 'block';
-  document.getElementById('backPhase1Btn').style.display = 'none';
+  document.getElementById('backImportBtn').style.display = 'none';
 });
 
-// ---- PHASE 2: INTERACTIVE VIDEO EDITOR ----
-function enterEditorPhase(clip) {
+// ---- PHASE 2: INTERACTIVE 9:16 VIDEO EDITOR ----
+function enterEditorPhase(clip, initSegments, initSubs) {
   state.clipFilename = clip.filename;
   state.clipDuration = clip.duration || 30;
-  state.segments = [{ start: 0, end: state.clipDuration }];
-  // Start with WHOLE SCREEN visible (zoom 1.0 fits full width of 16:9 cleanly!)
+  state.segments = initSegments && initSegments.length ? initSegments : [{ start: 0, end: state.clipDuration }];
   state.layers = [
     { id: 1, name: 'Layer 1 (Whole Screen)', slotY: 0, slotH: 100, zoom: 1.0, panX: 0, panY: 0 },
   ];
   state.activeLayerId = 1;
-  state.subtitles = [];
+  state.subtitles = initSubs || [];
   state.mergedTime = 0;
 
   document.getElementById('phase1').style.display = 'none';
   document.getElementById('phase2').style.display = 'grid';
-  document.getElementById('backPhase1Btn').style.display = 'inline-block';
+  document.getElementById('backImportBtn').style.display = 'inline-block';
   document.getElementById('downloadExportBtn').style.display = 'none';
   document.getElementById('exportProgress').style.display = 'none';
   document.getElementById('editorErr').style.display = 'none';
@@ -180,7 +171,6 @@ function enterEditorPhase(clip) {
   srcVideo.onloadedmetadata = () => {
     if (srcVideo.duration && Number.isFinite(srcVideo.duration)) {
       state.clipDuration = Number(srcVideo.duration.toFixed(2));
-      state.segments = [{ start: 0, end: state.clipDuration }];
     }
     renderSegmentsUI();
     seekMergedTime(0);
@@ -240,12 +230,9 @@ function tickPlayback(now) {
 
   const tot = totalMergedDuration();
   state.mergedTime += dt;
-  if (state.mergedTime >= tot) {
-    state.mergedTime = 0;
-  }
+  if (state.mergedTime >= tot) state.mergedTime = 0;
 
   const { segIdx, srcTime } = mergedToSource(state.mergedTime);
-  // Keep video synced across cut/merge boundaries
   if (Math.abs(srcVideo.currentTime - srcTime) > 0.18) {
     srcVideo.currentTime = srcTime;
   }
@@ -342,11 +329,10 @@ function renderSegmentsUI() {
   });
 }
 
-// ---- Layers (Split / Duplicate & Zoom / Pan) ----
+// ---- Layers (Duplicate / Split & Zoom / Pan) ----
 document.getElementById('dupLayerBtn').addEventListener('click', () => {
   if (state.layers.length >= 3) return;
   if (state.layers.length === 1) {
-    // Auto-split into Top 60% + Bottom 40% so user can immediately zoom content & facecam!
     state.layers[0].slotY = 0;
     state.layers[0].slotH = 60;
     state.layers[0].name = 'Layer 1 (Top Content)';
@@ -459,7 +445,6 @@ function renderLayersUI() {
   });
 }
 
-// Click-and-drag directly on canvas to pan the layer under the pointer!
 let dragInfo = null;
 canvas.addEventListener('pointerdown', (e) => {
   const rect = canvas.getBoundingClientRect();
@@ -487,7 +472,7 @@ canvas.addEventListener('pointerup', () => {
   }
 });
 
-// ---- Subtitles (Auto-Generate + Inline Edit) ----
+// ---- Subtitles ----
 document.getElementById('subFontSize').addEventListener('input', (e) => {
   state.subtitleStyle.fontSize = Number(e.target.value);
   drawCanvasFrame();
@@ -504,12 +489,14 @@ document.getElementById('subColor').addEventListener('change', (e) => {
 document.getElementById('genSubsBtn').addEventListener('click', async () => {
   const btn = document.getElementById('genSubsBtn');
   btn.disabled = true;
-  btn.textContent = '⏳ Transcribing...';
+  btn.textContent = '⏳ Generating...';
   try {
+    const firstStart = state.segments[0]?.start ?? 0;
+    const lastEnd = state.segments[state.segments.length - 1]?.end ?? state.clipDuration;
     const res = await apiJson('/api/transcribe', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ filename: state.clipFilename }),
+      body: JSON.stringify({ filename: state.clipFilename, start: firstStart, end: lastEnd }),
     });
     state.subtitles = res.subtitles || [];
     renderSubtitlesUI();
@@ -518,7 +505,7 @@ document.getElementById('genSubsBtn').addEventListener('click', async () => {
     showEditorErr(err.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = '✨ Auto-Generate';
+    btn.textContent = '✨ Auto-Subtitle';
   }
 });
 
@@ -537,7 +524,7 @@ document.getElementById('addSubBtn').addEventListener('click', () => {
 function renderSubtitlesUI() {
   const list = document.getElementById('subsList');
   if (!state.subtitles.length) {
-    list.innerHTML = '<div class="muted" style="font-size:0.82rem;padding:8px 0;">Click <b>Auto-Generate</b> (Whisper) or <b>+ Add Line</b> to add editable subtitles.</div>';
+    list.innerHTML = '<div class="muted" style="font-size:0.82rem;padding:8px 0;">Click <b>Auto-Subtitle</b> (Whisper) or <b>+ Add Line</b> to edit subtitles.</div>';
     return;
   }
   list.innerHTML = '';
@@ -559,7 +546,7 @@ function renderSubtitlesUI() {
   });
 }
 
-// ---- Live 9:16 Canvas Renderer (Matches Backend editor_engine.py Pixel-for-Pixel!) ----
+// ---- Live 9:16 Canvas Renderer ----
 function drawCanvasFrame() {
   ctx.fillStyle = '#000000';
   ctx.fillRect(0, 0, OUT_W, OUT_H);
@@ -588,7 +575,6 @@ function drawCanvasFrame() {
       ctx.restore();
     }
 
-    // Divider lines between stacked layers
     if (state.layers.length > 1) {
       ctx.fillStyle = '#ffffff';
       for (let i = 1; i < state.layers.length; i++) {
@@ -598,7 +584,6 @@ function drawCanvasFrame() {
     }
   }
 
-  // Draw active subtitle
   const activeSub = state.subtitles.find((s) => state.mergedTime >= s.start && state.mergedTime <= s.end);
   if (activeSub && activeSub.text.trim()) {
     const fs = state.subtitleStyle.fontSize;

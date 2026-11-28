@@ -1,9 +1,9 @@
 {
-  "name": "vod-clip-editor",
-  "version": "2.0.0",
+  "name": "clipforge-video-editor",
+  "version": "3.0.0",
   "private": true,
   "type": "module",
-  "description": "VOD-to-Short Web Video Editor: fetch exact timestamp slice from VOD link, split/duplicate & zoom layers for 9:16, cut & merge timeline, generate & edit subtitles, export MP4.",
+  "description": "Local Video Import + Auto-Clip (Best Highlight & Auto-Subtitles) + Interactive 9:16 Video Editor.",
   "scripts": {
     "dev": "vite --port 5173",
     "dev:worker": "python app.py",

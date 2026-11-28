@@ -1,13 +1,9 @@
 """
-VOD Clip Fetcher & Video Editor Export Engine:
-- Phase 1: Inspect VOD metadata & fetch exact timestamp slice via yt-dlp + FFmpeg.
-- Phase 2: Transcribe editable subtitles (faster-whisper) and export edited 9:16 MP4
-  with cut/merged segments, multiple duplicated/split layers (independent zoom & pan),
-  and user-edited subtitles.
+Local Video Import + Auto-Clip (Best Moment + Subtitles) + 9:16 Video Editor Engine.
+Zero URL/YouTube dependencies — 100% offline local video processing via FFmpeg & Whisper.
 """
 
 import os
-import json
 import uuid
 import shutil
 import subprocess
@@ -15,6 +11,7 @@ from typing import Callable, Optional
 
 import cv2
 import numpy as np
+from scipy.io import wavfile
 from PIL import Image, ImageDraw, ImageFont
 
 OUT_W, OUT_H = 720, 1280
@@ -38,22 +35,6 @@ def get_whisper():
     return _WHISPER_MODEL
 
 
-def parse_timestamp(val) -> float:
-    """Parses seconds (90.5) or 'mm:ss' or 'hh:mm:ss' into float seconds."""
-    if isinstance(val, (int, float)):
-        return max(0.0, float(val))
-    s = str(val or "").strip()
-    if not s:
-        return 0.0
-    if ":" in s:
-        parts = [float(p) for p in s.split(":")]
-        if len(parts) == 2:
-            return max(0.0, parts[0] * 60 + parts[1])
-        if len(parts) == 3:
-            return max(0.0, parts[0] * 3600 + parts[1] * 60 + parts[2])
-    return max(0.0, float(s))
-
-
 def _run(cmd: list[str], timeout: int = 300) -> subprocess.CompletedProcess:
     return subprocess.run(
         cmd,
@@ -64,38 +45,6 @@ def _run(cmd: list[str], timeout: int = 300) -> subprocess.CompletedProcess:
         errors="replace",
         timeout=timeout,
     )
-
-
-def _yt_dlp_run(args: list[str], timeout: int = 240) -> subprocess.CompletedProcess:
-    attempts = [
-        ["yt-dlp", "--no-playlist", *args],
-        ["yt-dlp", "--no-playlist", "--extractor-args", "youtube:player_client=android,tv_simply,web", *args],
-        ["yt-dlp", "--no-playlist", "--extractor-args", "youtube:player_client=tv,ios,mweb", *args],
-    ]
-    last_res = None
-    for cmd in attempts:
-        res = _run(cmd, timeout=timeout)
-        last_res = res
-        if res.returncode == 0:
-            return res
-        err_low = (res.stderr or "").lower()
-        if "sabr" not in err_low and "page needs to be reloaded" not in err_low and "sign in" not in err_low:
-            break
-    return last_res
-
-
-def inspect_vod(url: str) -> dict:
-    res = _yt_dlp_run(["--no-warnings", "--dump-single-json", url], timeout=90)
-    if res.returncode != 0:
-        raise RuntimeError(f"Could not read VOD URL: {res.stderr[-350:]}")
-    info = json.loads(res.stdout)
-    return {
-        "title": info.get("title") or "Untitled VOD",
-        "duration": float(info.get("duration") or 0),
-        "thumbnail": info.get("thumbnail") or "",
-        "uploader": info.get("uploader") or "",
-        "is_live": bool(info.get("is_live")),
-    }
 
 
 def probe_video(path: str) -> dict:
@@ -109,66 +58,83 @@ def probe_video(path: str) -> dict:
     return {"width": w, "height": h, "fps": fps, "duration": round(dur, 2)}
 
 
-def fetch_vod_slice(url: str, start_sec: float, length_sec: float, clips_dir: str) -> dict:
-    os.makedirs(clips_dir, exist_ok=True)
+def normalize_imported_video(raw_path: str, final_path: str) -> dict:
+    """Ensures any imported video (.mkv/.mov/.webm/.mp4) plays & seeks smoothly in the browser."""
+    ext = os.path.splitext(raw_path)[1].lower()
+    if ext == ".mp4":
+        shutil.move(raw_path, final_path)
+        return probe_video(final_path)
+
     ffmpeg = get_ffmpeg()
-    clip_id = uuid.uuid4().hex[:8]
-    raw_out = os.path.join(clips_dir, f"raw_{clip_id}.mp4")
-    final_out = os.path.join(clips_dir, f"clip_{clip_id}.mp4")
-
-    start_sec = max(0.0, float(start_sec))
-    length_sec = max(3.0, min(180.0, float(length_sec)))
-    end_sec = start_sec + length_sec
-
-    args = [
-        "--ffmpeg-location", ffmpeg,
-        "-f", "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/best[height<=720][ext=mp4]/best[height<=720]/best",
-        "--merge-output-format", "mp4",
-        "--download-sections", f"*{start_sec:.2f}-{end_sec:.2f}",
-        "--force-keyframes-at-cuts",
-        "-o", raw_out,
-        url,
-    ]
-    res = _yt_dlp_run(args, timeout=240)
-    src_found = raw_out if os.path.exists(raw_out) else None
-    if not src_found:
-        for fn in os.listdir(clips_dir):
-            if fn.startswith(f"raw_{clip_id}") and fn.endswith((".mp4", ".mkv", ".webm")):
-                src_found = os.path.join(clips_dir, fn)
-                break
-    if not src_found:
-        raise RuntimeError(f"Failed to download clip slice: {res.stderr[-350:]}")
-
-    # Normalize to clean browser-playable H.264/AAC MP4 with faststart for smooth seeking in the web editor
-    norm_cmd = [
-        ffmpeg, "-y", "-i", src_found,
+    res = _run([
+        ffmpeg, "-y", "-i", raw_path,
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "22", "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
-        final_out,
-    ]
-    nres = _run(norm_cmd, timeout=240)
-    if nres.returncode != 0 or not os.path.exists(final_out):
-        shutil.move(src_found, final_out)
-    else:
+        final_path,
+    ], timeout=300)
+    if res.returncode == 0 and os.path.exists(final_path):
         try:
-            os.remove(src_found)
+            os.remove(raw_path)
         except OSError:
             pass
-
-    meta = probe_video(final_out)
-    return {
-        "clip_id": clip_id,
-        "filename": os.path.basename(final_out),
-        "start_sec": start_sec,
-        **meta,
-    }
+    else:
+        shutil.move(raw_path, final_path)
+    return probe_video(final_path)
 
 
-def transcribe_clip(clip_path: str, work_dir: str) -> list[dict]:
+def find_best_audio_window(clip_path: str, target_len: float, work_dir: str) -> tuple[float, float]:
+    """Finds the most active/loudest window of target_len seconds in an imported video."""
+    meta = probe_video(clip_path)
+    total_dur = meta["duration"] or target_len
+    if total_dur <= target_len + 1.5:
+        return 0.0, round(total_dur, 2)
+
+    os.makedirs(work_dir, exist_ok=True)
+    wav_path = os.path.join(work_dir, f"scan_{uuid.uuid4().hex[:6]}.wav")
+    ffmpeg = get_ffmpeg()
+    res = _run([ffmpeg, "-y", "-i", clip_path, "-vn", "-ac", "1", "-ar", "16000", wav_path], timeout=120)
+    if res.returncode != 0 or not os.path.exists(wav_path):
+        return 0.0, round(min(total_dur, target_len), 2)
+
+    try:
+        sr, data = wavfile.read(wav_path)
+        if data.ndim > 1:
+            data = data.mean(axis=1)
+        samples = data.astype(np.float32) / 32768.0
+        hop_s = 0.5
+        hop = int(sr * hop_s)
+        n_bins = max(1, len(samples) // hop)
+        rms = np.array([
+            np.sqrt(np.mean(samples[i * hop:(i + 1) * hop] ** 2) + 1e-9)
+            for i in range(n_bins)
+        ])
+        score = rms + 1.2 * np.abs(np.diff(rms, prepend=rms[0]))
+        win_bins = max(1, int(target_len / hop_s))
+        if len(score) <= win_bins:
+            return 0.0, round(min(total_dur, target_len), 2)
+        conv = np.convolve(score, np.ones(win_bins), mode="valid")
+        best_idx = int(np.argmax(conv))
+        start = round(best_idx * hop_s, 2)
+        end = round(min(total_dur, start + target_len), 2)
+        return start, end
+    finally:
+        if os.path.exists(wav_path):
+            os.remove(wav_path)
+
+
+def transcribe_range(clip_path: str, start_sec: float, end_sec: float, work_dir: str) -> list[dict]:
+    """Transcribes [start_sec, end_sec] and returns subtitles timed relative to 0s of that clip."""
     os.makedirs(work_dir, exist_ok=True)
     ffmpeg = get_ffmpeg()
     wav_path = os.path.join(work_dir, f"sub_{uuid.uuid4().hex[:6]}.wav")
-    _run([ffmpeg, "-y", "-i", clip_path, "-vn", "-ac", "1", "-ar", "16000", wav_path], timeout=120)
+    cmd = [
+        ffmpeg, "-y",
+        "-ss", f"{max(0.0, start_sec):.2f}",
+        "-to", f"{max(start_sec + 0.5, end_sec):.2f}",
+        "-i", clip_path,
+        "-vn", "-ac", "1", "-ar", "16000", wav_path,
+    ]
+    _run(cmd, timeout=120)
     if not os.path.exists(wav_path):
         return []
     try:
@@ -188,6 +154,19 @@ def transcribe_clip(clip_path: str, work_dir: str) -> list[dict]:
     finally:
         if os.path.exists(wav_path):
             os.remove(wav_path)
+
+
+def auto_clip_video(clip_path: str, target_len: float, work_dir: str) -> dict:
+    """
+    Auto-clipper: picks the best short segment (if video > target_len)
+    and auto-generates editable subtitles for it.
+    """
+    start_sec, end_sec = find_best_audio_window(clip_path, target_len, work_dir)
+    subs = transcribe_range(clip_path, start_sec, end_sec, work_dir)
+    return {
+        "segment": {"start": start_sec, "end": end_sec},
+        "subtitles": subs,
+    }
 
 
 def _load_font(size: int) -> ImageFont.FreeTypeFont:
@@ -241,7 +220,7 @@ def _render_subtitle_rgba(text: str, font_size: int = 42, color_hex: str = "#fff
         d.text((x, y), line, font=font, fill=(r, g, b, 255), stroke_width=6, stroke_fill=(0, 0, 0, 255))
 
     rgba = np.array(img, dtype=np.uint8)
-    return rgba[:, :, [2, 1, 0, 3]]  # BGRA
+    return rgba[:, :, [2, 1, 0, 3]]
 
 
 def _blend_bgra(canvas: np.ndarray, bgra: np.ndarray, y: int):
@@ -256,15 +235,6 @@ def _blend_bgra(canvas: np.ndarray, bgra: np.ndarray, y: int):
 
 
 def _draw_layer_into_slot(canvas: np.ndarray, frame: np.ndarray, layer: dict):
-    """
-    Renders one video layer into its vertical slot on the 720x1280 canvas.
-    Matches the exact math of the HTML5 Canvas live preview in src/main.js!
-    - slotY: 0..100 (% of canvas height)
-    - slotH: 10..100 (% of canvas height)
-    - zoom: 1.0..4.0 (1.0 fits full width of 16:9 video cleanly; >1.0 zooms in to fill vertical!)
-    - panX: -100..100 (% shift horizontally)
-    - panY: -100..100 (% shift vertically)
-    """
     slot_y = int(round(OUT_H * (float(layer.get("slotY", 0)) / 100.0)))
     slot_h = max(32, int(round(OUT_H * (float(layer.get("slotH", 100)) / 100.0))))
     slot_y = max(0, min(OUT_H - 1, slot_y))
@@ -275,23 +245,18 @@ def _draw_layer_into_slot(canvas: np.ndarray, frame: np.ndarray, layer: dict):
     pan_y = float(layer.get("panY", 0.0)) / 100.0
 
     fh, fw = frame.shape[:2]
-    # Base scale fits full width (16:9 whole screen visible at zoom=1.0)
     base_scale = OUT_W / fw
     draw_w = max(16, int(round(fw * base_scale * zoom)))
     draw_h = max(16, int(round(fh * base_scale * zoom)))
 
     resized = cv2.resize(frame, (draw_w, draw_h), interpolation=cv2.INTER_LINEAR)
-
-    # Create slot buffer
     slot_buf = np.zeros((slot_h, OUT_W, 3), dtype=np.uint8)
 
-    # Center + pan offset
     max_shift_x = max(0.0, (draw_w - OUT_W) / 2.0) + OUT_W * 0.25
     max_shift_y = max(0.0, (draw_h - slot_h) / 2.0) + slot_h * 0.25
     dx = int(round((OUT_W - draw_w) / 2.0 + pan_x * max_shift_x))
     dy = int(round((slot_h - draw_h) / 2.0 + pan_y * max_shift_y))
 
-    # Clip to slot bounds
     dst_x1 = max(0, dx)
     dst_y1 = max(0, dy)
     dst_x2 = min(OUT_W, dx + draw_w)
@@ -342,10 +307,9 @@ def export_edited_short(
         subtitles = project.get("subtitles") or []
         sub_style = project.get("subtitleStyle") or {}
         sub_font_size = int(sub_style.get("fontSize", 42))
-        sub_y_pct = float(sub_style.get("yPct", 75))
+        sub_y_pct = float(sub_style.get("yPct", 72))
         sub_color = sub_style.get("color", "#ffffff")
 
-        # 1. Cut & merge audio track cleanly using FFmpeg filter_complex
         report("Cutting & merging audio segments...", 15)
         merged_wav = os.path.join(work_dir, "merged_audio.wav")
         a_filters = []
@@ -361,7 +325,6 @@ def export_edited_short(
         ], timeout=180)
         has_audio = (ares.returncode == 0 and os.path.exists(merged_wav))
 
-        # 2. Pre-render edited subtitle overlays
         report("Preparing edited subtitles & video layers...", 28)
         sub_cache = []
         for s in subtitles:
@@ -373,7 +336,6 @@ def export_edited_short(
                     "bgra": _render_subtitle_rgba(txt, sub_font_size, sub_color),
                 })
 
-        # Map output frame -> source timestamp across merged segments
         frame_times = []
         for st, en in clean_segs:
             n_f = max(1, int(round((en - st) * OUT_FPS)))
@@ -434,14 +396,12 @@ def export_edited_short(
                 for layer in layers:
                     _draw_layer_into_slot(canvas, cached_frame, layer)
 
-                # Draw divider lines between stacked layers if > 1 layer
                 if len(layers) > 1:
                     for layer in layers[1:]:
                         sy = int(round(OUT_H * (float(layer.get("slotY", 0)) / 100.0)))
                         if 2 < sy < OUT_H - 2:
                             cv2.rectangle(canvas, (0, sy - 2), (OUT_W, sy + 2), (255, 255, 255), -1)
 
-                # Subtitles use source timestamp OR merged timeline timestamp (match merged out_t!)
                 for sc in sub_cache:
                     if sc["start"] <= out_t <= sc["end"]:
                         _blend_bgra(canvas, sc["bgra"], sub_y_px)

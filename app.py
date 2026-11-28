@@ -3,11 +3,10 @@ import uuid
 import threading
 from flask import Flask, request, jsonify, send_from_directory
 from editor_engine import (
-    inspect_vod,
-    fetch_vod_slice,
-    transcribe_clip,
+    normalize_imported_video,
+    auto_clip_video,
+    transcribe_range,
     export_edited_short,
-    parse_timestamp,
     probe_video,
 )
 
@@ -20,7 +19,7 @@ for d in (CLIPS_DIR, OUTPUT_DIR, TEMP_DIR):
     os.makedirs(d, exist_ok=True)
 
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 1024 * 1024 * 1024
+app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024 * 1024  # 2 GB max local import
 
 JOBS: dict[str, dict] = {}
 
@@ -38,45 +37,34 @@ def health():
     return jsonify({"ok": True, "runtime": "python-worker"})
 
 
-@app.route("/api/inspect", methods=["POST"])
-def api_inspect():
-    data = request.get_json(silent=True) or {}
-    url = (data.get("url") or "").strip()
-    if not url:
-        return jsonify({"error": "Please enter a VOD URL."}), 400
-    try:
-        return jsonify(inspect_vod(url))
-    except Exception as exc:
-        return jsonify({"error": str(exc)}), 400
-
-
-@app.route("/api/fetch", methods=["POST"])
-def api_fetch():
-    data = request.get_json(silent=True) or {}
-    url = (data.get("url") or "").strip()
-    if not url:
-        return jsonify({"error": "Missing VOD URL."}), 400
-    try:
-        start_sec = parse_timestamp(data.get("start", 0))
-        length_sec = float(data.get("length", 30))
-        clip = fetch_vod_slice(url, start_sec, length_sec, CLIPS_DIR)
-        return jsonify(clip)
-    except Exception as exc:
-        return jsonify({"error": str(exc)}), 400
-
-
 @app.route("/api/upload", methods=["POST"])
 def api_upload():
     f = request.files.get("video")
     if not f or not f.filename:
-        return jsonify({"error": "No video file uploaded."}), 400
+        return jsonify({"error": "No video file selected."}), 400
     clip_id = uuid.uuid4().hex[:8]
     ext = os.path.splitext(f.filename)[1] or ".mp4"
-    filename = f"clip_{clip_id}{ext}"
-    path = os.path.join(CLIPS_DIR, filename)
-    f.save(path)
-    meta = probe_video(path)
-    return jsonify({"clip_id": clip_id, "filename": filename, **meta})
+    raw_path = os.path.join(TEMP_DIR, f"raw_{clip_id}{ext}")
+    final_name = f"clip_{clip_id}.mp4"
+    final_path = os.path.join(CLIPS_DIR, final_name)
+    f.save(raw_path)
+    meta = normalize_imported_video(raw_path, final_path)
+    return jsonify({"clip_id": clip_id, "filename": final_name, **meta})
+
+
+@app.route("/api/autoclip", methods=["POST"])
+def api_autoclip():
+    data = request.get_json(silent=True) or {}
+    filename = os.path.basename(data.get("filename") or "")
+    clip_path = os.path.join(CLIPS_DIR, filename)
+    if not filename or not os.path.exists(clip_path):
+        return jsonify({"error": "Imported video not found."}), 404
+    target_len = float(data.get("length", 30))
+    try:
+        res = auto_clip_video(clip_path, target_len, TEMP_DIR)
+        return jsonify(res)
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 500
 
 
 @app.route("/api/transcribe", methods=["POST"])
@@ -85,9 +73,12 @@ def api_transcribe():
     filename = os.path.basename(data.get("filename") or "")
     clip_path = os.path.join(CLIPS_DIR, filename)
     if not filename or not os.path.exists(clip_path):
-        return jsonify({"error": "Clip file not found."}), 404
+        return jsonify({"error": "Imported video not found."}), 404
+    meta = probe_video(clip_path)
+    start_sec = float(data.get("start", 0))
+    end_sec = float(data.get("end", meta["duration"] or 30))
     try:
-        subs = transcribe_clip(clip_path, TEMP_DIR)
+        subs = transcribe_range(clip_path, start_sec, end_sec, TEMP_DIR)
         return jsonify({"subtitles": subs})
     except Exception as exc:
         return jsonify({"error": str(exc)}), 500
@@ -116,7 +107,7 @@ def api_export():
     filename = os.path.basename(data.get("filename") or "")
     clip_path = os.path.join(CLIPS_DIR, filename)
     if not filename or not os.path.exists(clip_path):
-        return jsonify({"error": "Clip file not found."}), 404
+        return jsonify({"error": "Imported video not found."}), 404
 
     job_id = uuid.uuid4().hex[:8]
     JOBS[job_id] = {"id": job_id, "status": "queued", "progress": 2, "message": "Starting export..."}
@@ -144,5 +135,5 @@ def serve_output(filename: str):
 
 
 if __name__ == "__main__":
-    print("VOD Clip Editor backend running at http://127.0.0.1:5050")
+    print("Local Video Clip Editor backend running at http://127.0.0.1:5050")
     app.run(host="127.0.0.1", port=5050, debug=False, threaded=True)

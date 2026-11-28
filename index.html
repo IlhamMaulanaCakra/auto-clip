@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>VOD Clip Editor — Fetch Timestamp &amp; Edit Vertical Shorts</title>
+  <title>ClipForge — Local Video Editor &amp; Auto-Subtitle Clipper</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%236366f1'/%3E%3Cpolygon points='26,18 26,46 48,32' fill='white'/%3E%3C/svg%3E" />
 </head>
 <body>
@@ -12,58 +12,47 @@
       <div class="brand">
         <span class="logo">✂️</span>
         <div>
-          <h1>VOD Clip Editor</h1>
-          <div class="sub">Phase 1: Pick VOD Timestamp → Phase 2: Split/Duplicate Layers, Zoom, Cut &amp; Merge, Editable Subtitles</div>
+          <h1>ClipForge — Video &amp; Auto-Subtitle Editor</h1>
+          <div class="sub">Import any local video → Auto-Clip &amp; Generate Subtitles → Edit Cuts, Layers, Zoom &amp; Subtitles → Export 9:16 MP4</div>
         </div>
       </div>
       <div class="top-right">
-        <button id="backPhase1Btn" class="btn-ghost" style="display:none;">← New VOD / Clip</button>
+        <button id="backImportBtn" class="btn-ghost" style="display:none;">← Import New Video</button>
         <span id="workerBadge" class="badge">Checking worker...</span>
       </div>
     </header>
 
-    <!-- PHASE 1: VOD LINK & TIMESTAMP PICKER -->
+    <!-- PHASE 1: LOCAL VIDEO IMPORT -->
     <section id="phase1" class="phase1-card">
-      <h2>1. Load VOD Link &amp; Choose Timestamp</h2>
-      <p class="muted">Paste any YouTube / Twitch / VOD link, check its duration, then enter the exact timestamp and clip length to pull into the editor.</p>
+      <h2>Import a Local Video</h2>
+      <p class="muted">No links, no platform errors — drop any `.mp4`, `.mkv`, `.mov`, or `.webm` video from your computer to start editing.</p>
 
-      <div class="url-row">
-        <input id="vodUrl" type="url" placeholder="https://www.youtube.com/watch?v=..." />
-        <button id="inspectBtn" type="button" class="btn-secondary">🔍 Load Info</button>
-      </div>
+      <label id="dropZone" class="drop-zone" for="localUploadInput">
+        <div class="drop-icon">🎬</div>
+        <div id="dropLabel" class="drop-title">Click to choose a video or drag &amp; drop here</div>
+        <div class="muted" style="font-size:0.78rem;margin-top:4px;">Supports MP4, MKV, MOV, WebM</div>
+        <input id="localUploadInput" type="file" accept="video/*" style="display:none;" />
+      </label>
 
-      <div id="vodInfoCard" class="vod-info" style="display:none;">
-        <img id="vodThumb" src="" alt="Thumbnail" />
-        <div>
-          <div id="vodTitle" class="vod-title"></div>
-          <div id="vodMeta" class="muted"></div>
+      <div class="auto-opt">
+        <label class="check-row">
+          <input id="autoRunCheck" type="checkbox" checked />
+          <span><strong>Run Auto-Clip on import</strong> (auto-picks best highlight window if long + auto-generates editable Whisper subtitles)</span>
+        </label>
+        <div class="len-row">
+          <label for="autoLen">Auto-Clip Target Length: <strong id="autoLenVal">30</strong>s</label>
+          <input id="autoLen" type="range" min="10" max="60" value="30" />
         </div>
       </div>
 
-      <div class="time-grid">
-        <div>
-          <label for="startTs">Start Timestamp (<code>mm:ss</code> or <code>hh:mm:ss</code>)</label>
-          <input id="startTs" type="text" value="00:00" placeholder="e.g. 12:30 or 1:05:10" />
-        </div>
-        <div>
-          <label for="clipLen">Clip Length (seconds): <strong id="clipLenVal">30</strong>s</label>
-          <input id="clipLen" type="range" min="5" max="90" value="30" />
-        </div>
-      </div>
-
-      <button id="fetchClipBtn" type="button" class="btn-primary" style="width:100%;margin-top:16px;">
-        📥 Fetch Clip into Editor
+      <button id="openEditorBtn" type="button" class="btn-primary" style="width:100%;margin-top:16px;" disabled>
+        ⚡ Import &amp; Open Editor
       </button>
 
-      <div class="divider"><span>OR upload a local video directly into the editor</span></div>
-      <div class="upload-row">
-        <input id="localUploadInput" type="file" accept="video/*" />
-      </div>
-
       <details class="worker-cfg">
-        <summary>Worker Server URL</summary>
+        <summary>Backend Worker URL</summary>
         <input id="workerUrl" type="text" value="/worker-api" />
-        <div class="muted" style="font-size:0.76rem;margin-top:5px;">Run <code>npm run dev:all</code> locally, or paste your hosted Python worker URL when deployed on Vercel.</div>
+        <div class="muted" style="font-size:0.76rem;margin-top:5px;">Locally, run <code>npm run dev:all</code>.</div>
       </details>
 
       <div id="phase1Status" class="status-msg" style="display:none;"></div>
@@ -87,15 +76,15 @@
             <button type="button" class="chip-btn" data-preset="split5050">50/50 Split</button>
           </div>
           <div id="layersList" class="layers-list"></div>
-          <p class="hint">Tip: You can also click &amp; drag directly on the 9:16 preview to pan each layer.</p>
+          <p class="hint">Tip: Click &amp; drag directly on the 9:16 preview to pan any layer.</p>
         </div>
 
         <!-- SUBTITLES PANEL -->
         <div class="panel">
           <div class="panel-head">
-            <h3>💬 Subtitles (Auto-Generate &amp; Edit)</h3>
+            <h3>💬 Subtitles (Auto-Generated &amp; Editable)</h3>
             <div style="display:flex;gap:6px;">
-              <button id="genSubsBtn" type="button" class="btn-small accent">✨ Auto-Generate</button>
+              <button id="genSubsBtn" type="button" class="btn-small accent">✨ Auto-Subtitle</button>
               <button id="addSubBtn" type="button" class="btn-small">+ Add Line</button>
             </div>
           </div>
@@ -114,7 +103,7 @@
           </div>
 
           <div id="subsList" class="subs-list">
-            <div class="muted" style="font-size:0.82rem;padding:8px 0;">Click <b>Auto-Generate</b> (Whisper) or <b>+ Add Line</b> to add editable subtitles.</div>
+            <div class="muted" style="font-size:0.82rem;padding:8px 0;">Click <b>Auto-Subtitle</b> (Whisper) or <b>+ Add Line</b> to edit subtitles.</div>
           </div>
         </div>
       </div>
@@ -126,22 +115,20 @@
             <canvas id="editorCanvas" width="720" height="1280"></canvas>
           </div>
 
-          <!-- PLAYBACK & TIMELINE CUT/MERGE -->
           <div class="transport">
             <button id="playPauseBtn" type="button" class="btn-small">▶ Play</button>
             <span id="timeReadout" class="time-readout">00:00.0 / 00:00.0</span>
             <button id="splitSegBtn" type="button" class="btn-small warn">✂️ Cut / Split Here</button>
-            <button id="resetSegBtn" type="button" class="btn-small">↺ Reset Cuts</button>
+            <button id="resetSegBtn" type="button" class="btn-small">↺ Full Video</button>
           </div>
 
           <input id="timelineScrubber" type="range" min="0" max="1000" value="0" class="scrubber" />
 
           <div class="seg-header">
-            <span>Merged Timeline Segments (click ✕ to remove cut, ◀/▶ to reorder):</span>
+            <span>Timeline Segments (✕ remove cut, ⧉ duplicate, ◀/▶ reorder — auto-merged on export):</span>
           </div>
           <div id="segmentsBar" class="segments-bar"></div>
 
-          <!-- EXPORT -->
           <div class="export-area">
             <button id="exportBtn" type="button" class="btn-primary" style="width:100%;">🚀 Export Final 9:16 MP4</button>
             <div id="exportProgress" class="progress-box" style="display:none;">
@@ -159,9 +146,7 @@
     </section>
   </div>
 
-  <!-- Hidden source video element driving the 9:16 live canvas -->
   <video id="srcVideo" crossorigin="anonymous" playsinline style="display:none;"></video>
-
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

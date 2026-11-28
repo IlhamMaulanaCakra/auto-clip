@@ -55,23 +55,28 @@ input[type="url"], input[type="text"], input[type="number"], select {
 input:focus, select:focus { border-color: var(--accent); }
 label { display: block; font-size: 0.81rem; color: #cbd5e1; font-weight: 600; margin-bottom: 5px; }
 
-.vod-info {
-  display: flex; gap: 14px; align-items: center; margin-top: 14px;
-  padding: 11px; border-radius: 11px; background: var(--card2); border: 1px solid var(--border);
+.drop-zone {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  margin-top: 16px; padding: 34px 20px; border-radius: 14px; cursor: pointer;
+  border: 2px dashed var(--border); background: var(--card2); text-align: center;
+  transition: border-color 0.15s, background 0.15s;
 }
-.vod-info img { width: 120px; height: 68px; object-fit: cover; border-radius: 8px; }
-.vod-title { font-weight: 700; font-size: 0.92rem; margin-bottom: 4px; }
-
-.time-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 16px; }
-@media (max-width: 600px) { .time-grid, .url-row { grid-template-columns: 1fr; flex-direction: column; } }
-input[type="range"] { width: 100%; accent-color: var(--accent); }
-
-.divider {
-  text-align: center; margin: 18px 0 12px; font-size: 0.78rem; color: var(--muted);
-  border-bottom: 1px solid var(--border); line-height: 0.1em;
+.drop-zone:hover, .drop-zone.dragover {
+  border-color: var(--accent); background: rgba(99,102,241,0.1);
 }
-.divider span { background: var(--card); padding: 0 10px; }
-.upload-row { text-align: center; font-size: 0.85rem; }
+.drop-icon { font-size: 2.2rem; margin-bottom: 8px; }
+.drop-title { font-size: 0.95rem; font-weight: 700; color: #e2e8f0; }
+
+.auto-opt {
+  margin-top: 14px; padding: 12px 14px; border-radius: 12px;
+  background: var(--card2); border: 1px solid var(--border);
+}
+.check-row {
+  display: flex; align-items: flex-start; gap: 9px; font-size: 0.84rem;
+  color: #e2e8f0; cursor: pointer; margin-bottom: 10px;
+}
+.check-row input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--accent); }
+.len-row label { font-size: 0.8rem; color: var(--muted); }
 .worker-cfg {
   margin-top: 16px; padding: 10px 12px; border: 1px solid var(--border);
   border-radius: 10px; font-size: 0.83rem;
