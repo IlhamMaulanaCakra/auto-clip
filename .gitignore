@@ -1,6 +1,7 @@
 __pycache__/
 *.pyc
 temp/
+clips/
 uploads/
 outputs/
 *.log

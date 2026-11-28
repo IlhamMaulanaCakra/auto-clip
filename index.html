@@ -3,74 +3,164 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>YouTube Chat-Spike Auto-Clipper</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23ef4444'/%3E%3Cpolygon points='26,18 26,46 48,32' fill='white'/%3E%3C/svg%3E" />
+  <title>VOD Clip Editor — Fetch Timestamp &amp; Edit Vertical Shorts</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%236366f1'/%3E%3Cpolygon points='26,18 26,46 48,32' fill='white'/%3E%3C/svg%3E" />
 </head>
 <body>
-  <main class="wrap">
-    <header>
-      <div>
-        <h1>⚡ YouTube Chat-Spike Clipper</h1>
-        <p class="sub">Paste a YouTube stream link → auto-finds the highest chat-pace spike → crops streamer face/avatar + adds subtitles.</p>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo">✂️</span>
+        <div>
+          <h1>VOD Clip Editor</h1>
+          <div class="sub">Phase 1: Pick VOD Timestamp → Phase 2: Split/Duplicate Layers, Zoom, Cut &amp; Merge, Editable Subtitles</div>
+        </div>
       </div>
-      <span id="statusBadge" class="badge">Checking worker...</span>
+      <div class="top-right">
+        <button id="backPhase1Btn" class="btn-ghost" style="display:none;">← New VOD / Clip</button>
+        <span id="workerBadge" class="badge">Checking worker...</span>
+      </div>
     </header>
 
-    <div class="grid">
-      <form id="clipForm" class="card">
-        <label for="urlInput">YouTube Stream / VOD Link</label>
-        <input id="urlInput" type="url" required placeholder="https://www.youtube.com/watch?v=..." />
+    <!-- PHASE 1: VOD LINK & TIMESTAMP PICKER -->
+    <section id="phase1" class="phase1-card">
+      <h2>1. Load VOD Link &amp; Choose Timestamp</h2>
+      <p class="muted">Paste any YouTube / Twitch / VOD link, check its duration, then enter the exact timestamp and clip length to pull into the editor.</p>
 
-        <div class="row">
-          <div>
-            <label for="camCorner">Streamer Face / Avatar Corner</label>
-            <select id="camCorner">
-              <option value="auto" selected>Auto-Detect Face (Fallback: Bottom-Right)</option>
-              <option value="br">Bottom-Right</option>
-              <option value="bl">Bottom-Left</option>
-              <option value="tr">Top-Right</option>
-              <option value="tl">Top-Left</option>
-            </select>
-          </div>
+      <div class="url-row">
+        <input id="vodUrl" type="url" placeholder="https://www.youtube.com/watch?v=..." />
+        <button id="inspectBtn" type="button" class="btn-secondary">🔍 Load Info</button>
+      </div>
 
-          <div>
-            <label for="durationInput">Short Length: <strong id="durVal">30</strong>s</label>
-            <input id="durationInput" type="range" min="15" max="55" value="30" />
+      <div id="vodInfoCard" class="vod-info" style="display:none;">
+        <img id="vodThumb" src="" alt="Thumbnail" />
+        <div>
+          <div id="vodTitle" class="vod-title"></div>
+          <div id="vodMeta" class="muted"></div>
+        </div>
+      </div>
+
+      <div class="time-grid">
+        <div>
+          <label for="startTs">Start Timestamp (<code>mm:ss</code> or <code>hh:mm:ss</code>)</label>
+          <input id="startTs" type="text" value="00:00" placeholder="e.g. 12:30 or 1:05:10" />
+        </div>
+        <div>
+          <label for="clipLen">Clip Length (seconds): <strong id="clipLenVal">30</strong>s</label>
+          <input id="clipLen" type="range" min="5" max="90" value="30" />
+        </div>
+      </div>
+
+      <button id="fetchClipBtn" type="button" class="btn-primary" style="width:100%;margin-top:16px;">
+        📥 Fetch Clip into Editor
+      </button>
+
+      <div class="divider"><span>OR upload a local video directly into the editor</span></div>
+      <div class="upload-row">
+        <input id="localUploadInput" type="file" accept="video/*" />
+      </div>
+
+      <details class="worker-cfg">
+        <summary>Worker Server URL</summary>
+        <input id="workerUrl" type="text" value="/worker-api" />
+        <div class="muted" style="font-size:0.76rem;margin-top:5px;">Run <code>npm run dev:all</code> locally, or paste your hosted Python worker URL when deployed on Vercel.</div>
+      </details>
+
+      <div id="phase1Status" class="status-msg" style="display:none;"></div>
+      <div id="phase1Err" class="err-msg" style="display:none;"></div>
+    </section>
+
+    <!-- PHASE 2: INTERACTIVE 9:16 VIDEO EDITOR -->
+    <section id="phase2" class="editor-grid" style="display:none;">
+      <!-- LEFT: LAYERS + SUBTITLES -->
+      <div class="left-col">
+        <!-- LAYERS PANEL -->
+        <div class="panel">
+          <div class="panel-head">
+            <h3>🎞️ Video Layers (Split / Duplicate &amp; Zoom)</h3>
+            <button id="dupLayerBtn" type="button" class="btn-small">+ Duplicate / Split Layer</button>
           </div>
+          <div class="preset-row">
+            <button type="button" class="chip-btn" data-preset="whole">Whole Screen</button>
+            <button type="button" class="chip-btn" data-preset="fill">Full 9:16 Zoom</button>
+            <button type="button" class="chip-btn" data-preset="split6040">60/40 Split</button>
+            <button type="button" class="chip-btn" data-preset="split5050">50/50 Split</button>
+          </div>
+          <div id="layersList" class="layers-list"></div>
+          <p class="hint">Tip: You can also click &amp; drag directly on the 9:16 preview to pan each layer.</p>
         </div>
 
-        <details class="adv">
-          <summary>Worker Server URL (Local or Deployed)</summary>
-          <input id="workerUrl" type="text" value="/worker-api" placeholder="/worker-api or https://your-worker-url" />
-          <p class="hint">Locally, run <code>npm run dev:all</code>. On Vercel, point this to your hosted <code>app.py</code> worker.</p>
-        </details>
-
-        <button id="submitBtn" type="submit" class="btn">🎬 Auto-Clip Chat Spike</button>
-
-        <div id="progressBox" class="progress-box">
-          <div class="progress-head">
-            <span id="progressMsg">Starting...</span>
-            <span id="progressPct">0%</span>
+        <!-- SUBTITLES PANEL -->
+        <div class="panel">
+          <div class="panel-head">
+            <h3>💬 Subtitles (Auto-Generate &amp; Edit)</h3>
+            <div style="display:flex;gap:6px;">
+              <button id="genSubsBtn" type="button" class="btn-small accent">✨ Auto-Generate</button>
+              <button id="addSubBtn" type="button" class="btn-small">+ Add Line</button>
+            </div>
           </div>
-          <div class="bar"><div id="progressFill" class="fill"></div></div>
-        </div>
 
-        <div id="errBox" class="err-box"></div>
-      </form>
-
-      <section class="card preview-card">
-        <div class="phone">
-          <div id="placeholder" class="placeholder">
-            9:16 Short preview will appear here.
+          <div class="sub-style-row">
+            <label>Size <input id="subFontSize" type="range" min="24" max="62" value="42" /></label>
+            <label>Vertical Pos <input id="subYPct" type="range" min="15" max="90" value="72" /></label>
+            <label>Color
+              <select id="subColor">
+                <option value="#ffffff">White</option>
+                <option value="#facc15">Yellow</option>
+                <option value="#38bdf8">Cyan</option>
+                <option value="#4ade80">Green</option>
+              </select>
+            </label>
           </div>
-          <video id="videoEl" controls playsinline loop></video>
-        </div>
 
-        <div id="metaChips" class="chips"></div>
-        <a id="downloadBtn" class="dl-btn" href="#" download>⬇️ Download MP4 Short</a>
-      </section>
-    </div>
-  </main>
+          <div id="subsList" class="subs-list">
+            <div class="muted" style="font-size:0.82rem;padding:8px 0;">Click <b>Auto-Generate</b> (Whisper) or <b>+ Add Line</b> to add editable subtitles.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT: LIVE 9:16 PREVIEW + TIMELINE CUT/MERGE + EXPORT -->
+      <div class="right-col">
+        <div class="panel preview-panel">
+          <div class="phone-wrap">
+            <canvas id="editorCanvas" width="720" height="1280"></canvas>
+          </div>
+
+          <!-- PLAYBACK & TIMELINE CUT/MERGE -->
+          <div class="transport">
+            <button id="playPauseBtn" type="button" class="btn-small">▶ Play</button>
+            <span id="timeReadout" class="time-readout">00:00.0 / 00:00.0</span>
+            <button id="splitSegBtn" type="button" class="btn-small warn">✂️ Cut / Split Here</button>
+            <button id="resetSegBtn" type="button" class="btn-small">↺ Reset Cuts</button>
+          </div>
+
+          <input id="timelineScrubber" type="range" min="0" max="1000" value="0" class="scrubber" />
+
+          <div class="seg-header">
+            <span>Merged Timeline Segments (click ✕ to remove cut, ◀/▶ to reorder):</span>
+          </div>
+          <div id="segmentsBar" class="segments-bar"></div>
+
+          <!-- EXPORT -->
+          <div class="export-area">
+            <button id="exportBtn" type="button" class="btn-primary" style="width:100%;">🚀 Export Final 9:16 MP4</button>
+            <div id="exportProgress" class="progress-box" style="display:none;">
+              <div class="progress-head">
+                <span id="exportMsg">Exporting...</span>
+                <span id="exportPct">0%</span>
+              </div>
+              <div class="bar"><div id="exportFill" class="fill"></div></div>
+            </div>
+            <a id="downloadExportBtn" class="dl-btn" href="#" download style="display:none;">⬇️ Download Edited MP4</a>
+            <div id="editorErr" class="err-msg" style="display:none;"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Hidden source video element driving the 9:16 live canvas -->
+  <video id="srcVideo" crossorigin="anonymous" playsinline style="display:none;"></video>
 
   <script type="module" src="/src/main.js"></script>
 </body>
