@@ -41,12 +41,18 @@ document.querySelectorAll('.tab-btn').forEach((btn) => {
   });
 });
 
-// Detect if local Python worker is alive
+// Detect if local Python worker is alive (only on localhost dev)
 (async function probeWorker() {
+  const isLocal = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+  if (!isLocal) return;
   try {
     const res = await fetch('/worker-api/api/health');
-    if (res.ok) {
-      document.getElementById('enginePill').textContent = '⚡ Local Python Worker + Browser Studio Connected';
+    const ct = res.headers.get('content-type') || '';
+    if (res.ok && ct.includes('application/json')) {
+      const data = await res.json();
+      if (data.ok && data.runtime === 'python-worker') {
+        document.getElementById('enginePill').textContent = '⚡ Local Python Worker + Browser Studio Connected';
+      }
     }
   } catch (_) {}
 })();
@@ -129,6 +135,12 @@ document.getElementById('clipForm').addEventListener('submit', async (e) => {
 
       setProgress('Sending URL to Python yt-dlp / Whisper worker...', 5);
       const res = await fetch(`${base}/api/clip`, { method: 'POST', body: fd });
+      const ct = res.headers.get('content-type') || '';
+      if (!ct.includes('application/json')) {
+        throw new Error(
+          'Python worker not reachable at that URL. Run "npm run dev:all" locally or host app.py and paste its URL.'
+        );
+      }
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Worker request failed. Start local worker via "npm run dev:all".');
 
